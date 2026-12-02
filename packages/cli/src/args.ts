@@ -17,6 +17,7 @@ Options:
   --config <file>   Use this config file instead of .review-tool.yml at the base revision
   --remote <name>   Remote to fetch missing PR refs from (default: origin)
   --port <number>   Port to listen on (default: random free port)
+  --no-github-sync  PR mode: keep viewed state local instead of syncing it with GitHub
   --no-open         Do not open the browser
   --verbose         Log HTTP requests
   -h, --help        Show this help
@@ -27,6 +28,7 @@ export interface CliOptions {
   spec: ComparisonSpec;
   port: number;
   open: boolean;
+  githubSync: boolean;
   remote: string;
   verbose: boolean;
   configFile: string | null;
@@ -57,6 +59,7 @@ export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
         config: { type: 'string' },
         port: { type: 'string' },
         'no-open': { type: 'boolean', default: false },
+        'no-github-sync': { type: 'boolean', default: false },
         verbose: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
         version: { type: 'boolean', short: 'v', default: false },
@@ -81,6 +84,7 @@ export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
       spec: toSpec(values),
       port: parsePort(values.port),
       open: !values['no-open'],
+      githubSync: !values['no-github-sync'],
       remote: values.remote,
       verbose: values.verbose,
       configFile: values.config === undefined ? null : resolve(cwd, values.config),

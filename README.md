@@ -4,9 +4,10 @@ Review git changes as a call graph in a local browser UI. The CLI starts a serve
 `127.0.0.1`, resolves the comparison (PR, branch range or any commit selection) and opens
 the browser. It never touches the working tree, the index or refs.
 
-Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M2** (call graph: tree-sitter
-analyzers for C# and TypeScript/TSX, Swagger bridge, cached symbol index, graph canvas) on top of
-M1 (git layer with all comparison modes, config, server, CLI, diff panel, keybindings).
+Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M3** (review state: per-file
+Viewed with GitHub sync, changed-since-viewed, counter, next unreviewed) on top of M2 (call graph:
+tree-sitter analyzers for C# and TypeScript/TSX, Swagger bridge, cached symbol index, graph canvas)
+and M1 (git layer with all comparison modes, config, server, CLI, diff panel, keybindings).
 
 ## Requirements
 
@@ -37,7 +38,7 @@ npm link
 Options: `--repo` (default: cwd), `--pr`, `--base`/`--head` (three-dot; add `--two-dot`
 for a direct diff), `--commits`, `--config <file>` (use a local config instead of
 `.review-tool.yml` at the base revision), `--remote` (default `origin`, used to fetch missing PR
-refs), `--port` (default: random free port), `--no-open`, `--verbose`. Press `?` in the UI for
+refs), `--no-github-sync` (PR mode: keep viewed state local), `--port` (default: random free port), `--no-open`, `--verbose`. Press `?` in the UI for
 all keybindings.
 
 ### Call graph
@@ -58,6 +59,30 @@ Resolution is name based (tree-sitter, no compiler): imports and tsconfig `paths
 namespaces, receiver types of parameters / fields / locals, extension methods, base types,
 `class X : IFoo` and `AddScoped<IFoo, Foo>()`-style registrations; minimal-API `Map*` routes
 including statically known `Map*Group` prefixes.
+
+### Review state
+
+Tick a file as viewed with `v`, the checkbox in the detail panel, on its card or in the file
+list. Viewed cards shrink to a dimmed title line and keep their edges; `n` (or "Next unreviewed")
+jumps to the next file that still needs review: graph cards in call order (columns left to right,
+top to bottom), then the side groups. Changed symbols can be ticked individually inside a card as
+an aid; only the file tick counts.
+
+- **Counter** `reviewed N / M` counts sources and tests. Generated files are counted separately
+  (`generated g / G`) and skipped by `n`; their group offers "mark all viewed".
+- **Changed since viewed**: every tick records the file's diff hash (which ignores line
+  numbers). When the diff differs later, the file is unreviewed again with a "changed" badge.
+- **PR mode** syncs with GitHub's own "Viewed" checkbox (GraphQL, token from `gh auth token`):
+  state is fetched on open and with `r` / the GitHub button; ticks apply at once and are written in
+  the background (coalesced per file, retried on network/5xx errors). A write that fails for good
+  is rolled back with an error banner. GitHub's `DISMISSED` (changed by a push) shows as changed
+  since viewed. GitHub is authoritative for the full PR, but a locally recorded hash that no
+  longer matches also flags the file. `--no-github-sync` keeps everything local.
+- **Commit subsets**: a tick made while viewing some commits counts for the full PR only if the
+  file's diff in the subset equals its full-PR diff (the subset holds every change to the file);
+  otherwise it is stored for that subset only.
+- **Storage**: `~/.review-tool/state.sqlite`, per repository and review scope (PR number, or the
+  comparison as written, e.g. `main...feature`, so ticks survive new pushes).
 
 ### Comparison modes
 
@@ -85,11 +110,11 @@ npm workspaces, ESM, strict TypeScript with project references.
 | Package                  | Responsibility                                                                                                                                                                                                                                                                     |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@review-tool/core`      | Domain model (comparison, change sets, file diffs, commits, symbols, edges, graph, review state), analyzer plugin contract, graph building (hunks → symbols, context paths, collapse, groups, columns), and `protocol` (typed HTTP/WS API shared by server and web). Pure, no I/O. |
-| `@review-tool/store`     | SQLite (`node:sqlite`) with per-feature schema modules and a namespaced, compressed key/value cache table.                                                                                                                                                                         |
+| `@review-tool/store`     | SQLite (`node:sqlite`) with per-feature schema modules: a namespaced, compressed key/value cache table and the review-state tables (viewed marks, symbol ticks).                                                                                                                   |
 | `@review-tool/analyzers` | tree-sitter host (`web-tree-sitter`, worker threads), C# and TypeScript/TSX plugins, Swagger bridge, and the project indexer with blob-keyed caching.                                                                                                                              |
 | `@review-tool/git`       | git CLI wrapper (no shell, arg arrays), long-lived `cat-file --batch` reader, unified-diff parser, diff hashes, commit listing, all comparison modes.                                                                                                                              |
 | `@review-tool/config`    | `.review-tool.yml` zod schema and defaults, loading from the base revision, glob matching, generated/test classification.                                                                                                                                                          |
-| `@review-tool/github`    | `gh` CLI access (PR metadata now; viewed-state sync and reviews in M3/M4).                                                                                                                                                                                                         |
+| `@review-tool/github`    | GitHub access: PR metadata via `gh`, GraphQL client (token from `gh auth token`), viewed-state client behind the `ViewedStateClient` interface; reviews in M4.                                                                                                                     |
 | `@review-tool/server`    | Fastify app: session = repo + comparison, REST endpoints, WebSocket push, static UI.                                                                                                                                                                                               |
 | `@review-tool/web`       | React + Vite UI: top bar with commit picker, call-graph canvas (React Flow, ELK layout in a worker) or file list, diff panel with calls / called-by, keymap registry with hint bar and help.                                                                                       |
 | `@review-tool/cli`       | `review-tool` binary.                                                                                                                                                                                                                                                              |

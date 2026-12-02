@@ -14,8 +14,11 @@ import {
   fileDiffQuerySchema,
   graphQuerySchema,
   selectComparisonSchema,
+  setSymbolCheckedSchema,
+  setViewedSchema,
 } from './schemas.js';
-import { NotFoundError, type ReviewSession } from './session.js';
+import { NotFoundError } from './errors.js';
+import type { ReviewSession } from './session.js';
 
 export interface AppOptions {
   session: ReviewSession;
@@ -51,6 +54,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   const unsubscribe = [
     session.onChange((info) => broadcast({ type: 'session-changed', session: info })),
     session.onGraphProgress((progress) => broadcast({ type: 'graph-progress', progress })),
+    session.onReviewEvent(broadcast),
   ];
   app.addHook('onClose', async () => {
     for (const stop of unsubscribe) stop();
@@ -92,6 +96,20 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     const query = graphQuerySchema.parse(request.query);
     return session.graph(query.changeSet);
   });
+
+  app.get('/api/review', async (): Promise<Response<'GET /api/review'>> => session.review());
+
+  app.post('/api/review/viewed', async (request): Promise<Response<'POST /api/review/viewed'>> =>
+    session.setViewed(setViewedSchema.parse(request.body)),
+  );
+
+  app.post('/api/review/symbols', async (request): Promise<Response<'POST /api/review/symbols'>> =>
+    session.setSymbolChecked(setSymbolCheckedSchema.parse(request.body)),
+  );
+
+  app.post('/api/review/refresh', async (): Promise<Response<'POST /api/review/refresh'>> =>
+    session.refreshReview(),
+  );
 
   await registerUi(app, options.webRoot);
   return app;

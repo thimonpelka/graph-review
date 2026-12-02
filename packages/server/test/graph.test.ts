@@ -2,7 +2,7 @@ import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@rev
 import type { GraphPhase, GraphResponse } from '@review-tool/core';
 import { GitRepository } from '@review-tool/git';
 import { createApp, ReviewSession } from '@review-tool/server';
-import { Store } from '@review-tool/store';
+import { REVIEW_SCHEMA, Store } from '@review-tool/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createGraphFixture, type GraphFixture } from '../../../test-utils/graph-fixture.js';
 
@@ -30,7 +30,14 @@ describe('graph API on the fixture repository', () => {
     const session = await ReviewSession.create(
       repo,
       { kind: 'refs', base: 'main', head: 'feature', mode: 'three-dot' },
-      { version: 'test', remote: 'origin', maxBlobBytes: 1 << 20, indexer },
+      {
+        version: 'test',
+        remote: 'origin',
+        maxBlobBytes: 1 << 20,
+        indexer,
+        reviewStore: Store.open(':memory:', [REVIEW_SCHEMA]),
+        viewedClient: null,
+      },
     );
     const seen: GraphPhase[] = [];
     session.onGraphProgress((progress) => seen.push(progress.phase));

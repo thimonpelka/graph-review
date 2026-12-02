@@ -22,7 +22,7 @@ export function reviewToolHome(): string {
 }
 
 /**
- * SQLite database shared by features (analysis cache now, review state later). Each feature
+ * SQLite database shared by features (analysis cache, review state). Each feature
  * registers a {@link SchemaModule}; the general-purpose `cache` module is always present.
  */
 export class Store {

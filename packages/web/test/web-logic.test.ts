@@ -129,8 +129,8 @@ describe('keymap registry', () => {
     expect(handler).toHaveBeenCalledOnce();
 
     const planned = vi.fn();
-    registry.bind('review.toggleViewed', planned);
-    expect(registry.dispatch('v', 'overview')).toBe(true);
+    registry.bind('comment.add', planned);
+    expect(registry.dispatch('c', 'overview')).toBe(true);
     expect(planned).not.toHaveBeenCalled();
     expect(registry.dispatch('x', 'overview')).toBe(false);
   });

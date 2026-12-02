@@ -1,7 +1,9 @@
 import type { SymbolKind } from '@review-tool/core';
+import type { FileReview } from '@review-tool/core/protocol';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { createContext, memo, useContext } from 'react';
 import { StatusBadge } from '../components/StatusBadge.js';
+import { ChangedBadge, ViewedBox } from '../components/ViewedBox.js';
 import {
   CARD,
   HEADER_HANDLE,
@@ -22,6 +24,15 @@ export interface GraphActions {
 
 export const GraphActionsContext = createContext<GraphActions | null>(null);
 
+/** Review state of the graph's change set; separate from the layout so ticks do not relayout. */
+export interface GraphReview {
+  files: Readonly<Record<string, FileReview>>;
+  setViewed(paths: readonly string[], viewed: boolean): void;
+  setSymbolChecked(path: string, symbolId: string, checked: boolean): void;
+}
+
+export const GraphReviewContext = createContext<GraphReview | null>(null);
+
 function useGraphActions(): GraphActions {
   const actions = useContext(GraphActionsContext);
   if (!actions) throw new Error('graph nodes need GraphActionsContext');
@@ -30,7 +41,10 @@ function useGraphActions(): GraphActions {
 
 export type FileFlowNode = Node<{ card: FileCard; selectedSymbol: string | null }, 'file'>;
 export type ChainFlowNode = Node<{ card: ChainCard }, 'chain'>;
-export type FrameFlowNode = Node<{ label: string; width: number; height: number }, 'frame'>;
+export type FrameFlowNode = Node<
+  { label: string; width: number; height: number; group: string; paths: string[] },
+  'frame'
+>;
 
 const KIND_LABELS: Record<SymbolKind, string> = {
   module: 'mod',
@@ -66,6 +80,9 @@ export const FileCardNode = memo(function FileCardNode({
   const { card, selectedSymbol } = data;
   const { node } = card;
   const actions = useGraphActions();
+  const review = useContext(GraphReviewContext);
+  const fileReview = node.changed ? (review?.files[node.path] ?? null) : null;
+  const checked = new Set(fileReview?.checkedSymbols);
   const { name, dir } = splitPath(node.path);
   const preview = node.preview.slice(0, CARD.previewLines);
   const classes = [
@@ -73,6 +90,7 @@ export const FileCardNode = memo(function FileCardNode({
     `card--${node.group}`,
     node.changed ? 'card--changed' : 'card--context',
     node.category === 'generated' ? 'card--generated' : '',
+    card.reviewed ? 'card--reviewed' : '',
     selected ? 'is-selected' : '',
   ];
   return (
@@ -113,17 +131,26 @@ export const FileCardNode = memo(function FileCardNode({
             <span className="card__context">ctx</span>
           )}
           <span className="card__name">{name}</span>
+          {fileReview?.status === 'changed-since-viewed' && <ChangedBadge />}
           {node.changed && (
             <span className="card__stats">
               <span className="add">+{node.additions}</span>{' '}
               <span className="del">−{node.deletions}</span>
             </span>
           )}
+          {fileReview && review && (
+            <ViewedBox
+              review={fileReview}
+              onChange={(viewed) => review.setViewed([node.path], viewed)}
+            />
+          )}
         </div>
-        <div className="card__path">
-          {node.layer && <span className="card__layer">{node.layer}</span>}
-          {dir}
-        </div>
+        {!card.reviewed && (
+          <div className="card__path">
+            {node.layer && <span className="card__layer">{node.layer}</span>}
+            {dir}
+          </div>
+        )}
       </header>
       <ul className="card__rows">
         {card.rows.map(({ symbol, change, depth }) => (
@@ -134,6 +161,7 @@ export const FileCardNode = memo(function FileCardNode({
               'card__row',
               change ? `is-${change.status}` : 'is-unchanged',
               selectedSymbol === symbol.id ? 'is-selected' : '',
+              checked.has(symbol.id) ? 'is-checked' : '',
             ].join(' ')}
             style={{ paddingLeft: 8 + depth * 12 }}
             title={symbol.signature ?? symbol.qualifiedName}
@@ -144,6 +172,18 @@ export const FileCardNode = memo(function FileCardNode({
             onMouseEnter={() => actions.trace(symbol.id)}
             onMouseLeave={() => actions.trace(null)}
           >
+            {change && fileReview && review && (
+              <input
+                type="checkbox"
+                className="card__tick"
+                checked={checked.has(symbol.id)}
+                title="Tick this symbol as reviewed (an aid; the file counts once it is viewed)"
+                onClick={(event) => event.stopPropagation()}
+                onChange={(event) =>
+                  review.setSymbolChecked(node.path, symbol.id, event.target.checked)
+                }
+              />
+            )}
             <span className={`kind kind--${symbol.kind}`}>{KIND_LABELS[symbol.kind]}</span>
             <span className="card__symbol">{symbol.name}</span>
             {change &&
@@ -220,9 +260,28 @@ export const ChainCardNode = memo(function ChainCardNode({ data }: NodeProps<Cha
 });
 
 export const FrameNode = memo(function FrameNode({ data }: NodeProps<FrameFlowNode>) {
+  const review = useContext(GraphReviewContext);
+  const unviewed =
+    data.group === 'generated' && review
+      ? data.paths.filter((path) => review.files[path] && review.files[path].status !== 'viewed')
+      : [];
   return (
     <div className="frame" style={{ width: data.width, height: data.height }}>
-      <div className="frame__label">{data.label}</div>
+      <div className="frame__label">
+        {data.label}
+        {unviewed.length > 0 && (
+          <button
+            type="button"
+            className="link-button frame__bulk"
+            onClick={(event) => {
+              event.stopPropagation();
+              review?.setViewed(unviewed, true);
+            }}
+          >
+            mark all {unviewed.length} viewed
+          </button>
+        )}
+      </div>
     </div>
   );
 });

@@ -5,6 +5,8 @@ import type {
   FileDiffQuery,
   GraphQuery,
   SelectComparisonRequest,
+  SetSymbolCheckedRequest,
+  SetViewedRequest,
 } from '@review-tool/core';
 import { z } from 'zod';
 
@@ -48,3 +50,16 @@ export const fileDiffQuerySchema: z.ZodType<FileDiffQuery> = z.object({
 export const blobQuerySchema: z.ZodType<BlobQuery> = z.object({ rev: revision, path: repoPath });
 
 export const graphQuerySchema: z.ZodType<GraphQuery> = z.object({ changeSet: z.string().min(1) });
+
+export const setViewedSchema: z.ZodType<SetViewedRequest> = z.object({
+  changeSet: z.string().min(1),
+  paths: z.array(repoPath).min(1).max(10_000),
+  viewed: z.boolean(),
+});
+
+export const setSymbolCheckedSchema: z.ZodType<SetSymbolCheckedRequest> = z.object({
+  changeSet: z.string().min(1),
+  path: repoPath,
+  symbolId: z.string().min(1).max(8192),
+  checked: z.boolean(),
+});

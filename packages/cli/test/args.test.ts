@@ -15,15 +15,19 @@ describe('parseCliArgs', () => {
       spec: { kind: 'pr', number: 42 },
       port: 0,
       open: true,
+      githubSync: true,
       remote: 'origin',
       verbose: false,
       configFile: null,
     });
-    expect(run('--pr', '#12', '--repo', 'C:\\r', '--port', '8080', '--no-open')).toMatchObject({
+    expect(
+      run('--pr', '#12', '--repo', 'C:\\r', '--port', '8080', '--no-open', '--no-github-sync'),
+    ).toMatchObject({
       repo: 'C:\\r',
       spec: { kind: 'pr', number: 12 },
       port: 8080,
       open: false,
+      githubSync: false,
     });
   });
 

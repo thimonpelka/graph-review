@@ -25,11 +25,13 @@ import {
 } from './model.js';
 import {
   GraphActionsContext,
+  GraphReviewContext,
   NODE_TYPES,
   type ChainFlowNode,
   type FileFlowNode,
   type FrameFlowNode,
   type GraphActions,
+  type GraphReview,
 } from './nodes.js';
 
 export interface GraphSelection {
@@ -47,6 +49,11 @@ export interface GraphCanvasProps {
   selection: GraphSelection | null;
   focus: GraphFocus | null;
   theme: 'light' | 'dark';
+  /** Viewed files, drawn slim; a stable set so unrelated review changes do not relayout. */
+  reviewed: ReadonlySet<string>;
+  review: GraphReview | null;
+  /** Reports changed files in visual order (columns left to right, then side groups). */
+  onOrder(paths: string[]): void;
   /** Selection by clicking (no panning). */
   onSelect(path: string, symbolId: string | null): void;
   /** Selection by keyboard or links (pans to the target). */
@@ -68,7 +75,7 @@ interface Laid {
 }
 
 export function GraphCanvas(props: GraphCanvasProps) {
-  const { model, selection, focus, theme, onSelect, onNavigate } = props;
+  const { model, selection, focus, theme, reviewed, review, onOrder, onSelect, onNavigate } = props;
   const [expandedChains, setExpandedChains] = useState<ReadonlySet<string>>(new Set());
   const [expandedFiles, setExpandedFiles] = useState<ReadonlySet<string>>(new Set());
   const [laid, setLaid] = useState<Laid | null>(null);
@@ -79,7 +86,10 @@ export function GraphCanvas(props: GraphCanvasProps) {
   const fitted = useRef<GraphModel | null>(null);
   const handledFocus = useRef<number>(-1);
 
-  const state = useMemo(() => ({ expandedChains, expandedFiles }), [expandedChains, expandedFiles]);
+  const state = useMemo(
+    () => ({ expandedChains, expandedFiles, reviewed }),
+    [expandedChains, expandedFiles, reviewed],
+  );
   const view = useMemo(() => viewGraph(model, state), [model, state]);
 
   useEffect(() => {
@@ -229,6 +239,9 @@ export function GraphCanvas(props: GraphCanvasProps) {
   }, [laid, model, nodes.length, flow]);
 
   const order = useMemo(() => (laid ? visualOrder(laid) : []), [laid]);
+  useEffect(() => {
+    onOrder(order.filter((id) => model.files.get(id)?.changed));
+  }, [order, model, onOrder]);
   const step = (delta: number) => {
     if (order.length === 0) return;
     const current = selection ? cardOf(model, selection.path, state) : null;
@@ -257,40 +270,42 @@ export function GraphCanvas(props: GraphCanvasProps) {
 
   return (
     <GraphActionsContext.Provider value={actions}>
-      <div className="graph-canvas" ref={containerRef}>
-        {layoutError && <div className="notice notice--error">Layout failed: {layoutError}</div>}
-        <ReactFlow<FlowNode>
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={NODE_TYPES}
-          onNodesChange={onNodesChange}
-          forceColorMode={theme}
-          minZoom={0.05}
-          maxZoom={2}
-          onlyRenderVisibleElements
-          nodesConnectable={false}
-          disableKeyboardA11y
-          deleteKeyCode={null}
-          selectionKeyCode={null}
-          multiSelectionKeyCode={null}
-          onNodeClick={(_, node) => {
-            if (node.type === 'file') onSelect(node.id, null);
-          }}
-          onEdgeClick={(_, edge) => {
-            const symbolEdge = (edge.data as { symbolEdges: SymbolEdge[] }).symbolEdges[0];
-            if (symbolEdge) onNavigate(symbolEdge.to.path, symbolEdge.to.symbolId);
-          }}
-          onEdgeMouseEnter={(_, edge) => {
-            const symbolEdges = (edge.data as { symbolEdges: SymbolEdge[] }).symbolEdges;
-            if (symbolEdges.length > 0) highlight(model.trace({ edges: symbolEdges }));
-          }}
-          onEdgeMouseLeave={() => highlight(null)}
-        >
-          <Background gap={24} size={1} />
-          <Controls showInteractive={false} />
-          <MiniMap pannable zoomable nodeClassName={minimapClass} />
-        </ReactFlow>
-      </div>
+      <GraphReviewContext.Provider value={review}>
+        <div className="graph-canvas" ref={containerRef}>
+          {layoutError && <div className="notice notice--error">Layout failed: {layoutError}</div>}
+          <ReactFlow<FlowNode>
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={NODE_TYPES}
+            onNodesChange={onNodesChange}
+            forceColorMode={theme}
+            minZoom={0.05}
+            maxZoom={2}
+            onlyRenderVisibleElements
+            nodesConnectable={false}
+            disableKeyboardA11y
+            deleteKeyCode={null}
+            selectionKeyCode={null}
+            multiSelectionKeyCode={null}
+            onNodeClick={(_, node) => {
+              if (node.type === 'file') onSelect(node.id, null);
+            }}
+            onEdgeClick={(_, edge) => {
+              const symbolEdge = (edge.data as { symbolEdges: SymbolEdge[] }).symbolEdges[0];
+              if (symbolEdge) onNavigate(symbolEdge.to.path, symbolEdge.to.symbolId);
+            }}
+            onEdgeMouseEnter={(_, edge) => {
+              const symbolEdges = (edge.data as { symbolEdges: SymbolEdge[] }).symbolEdges;
+              if (symbolEdges.length > 0) highlight(model.trace({ edges: symbolEdges }));
+            }}
+            onEdgeMouseLeave={() => highlight(null)}
+          >
+            <Background gap={24} size={1} />
+            <Controls showInteractive={false} />
+            <MiniMap pannable zoomable nodeClassName={minimapClass} />
+          </ReactFlow>
+        </div>
+      </GraphReviewContext.Provider>
     </GraphActionsContext.Provider>
   );
 }
@@ -315,7 +330,13 @@ function buildNodes({ view, layout }: Laid): FlowNode[] {
     id: frame.id,
     type: 'frame',
     position: { x: frame.x, y: frame.y },
-    data: { label: frame.label, width: frame.width, height: frame.height },
+    data: {
+      label: frame.label,
+      width: frame.width,
+      height: frame.height,
+      group: frame.id.split(':')[1] ?? '',
+      paths: view.cards.filter((c) => layout.parents.get(c.id) === frame.id).map((c) => c.id),
+    },
     style: { width: frame.width, height: frame.height },
     selectable: false,
     zIndex: -1,

@@ -21,6 +21,8 @@ export const CARD = {
   previewLines: 4,
   footer: 6,
   collapsedHeight: 64,
+  /** Reviewed cards shrink to their title line. */
+  reviewedHeight: 30,
 } as const;
 
 const HIDDEN_KINDS = new Set(['module', 'namespace']);
@@ -45,6 +47,8 @@ export interface FileCard {
   /** Symbols not listed (unchanged and off-path); shown when the card is expanded. */
   hiddenRows: number;
   expanded: boolean;
+  /** Viewed: drawn as a slim, dimmed header whose edges attach to the header. */
+  reviewed: boolean;
   width: number;
   height: number;
 }
@@ -79,6 +83,8 @@ export interface GraphView {
 export interface ViewState {
   expandedChains: ReadonlySet<string>;
   expandedFiles: ReadonlySet<string>;
+  /** Paths of viewed files. */
+  reviewed: ReadonlySet<string>;
 }
 
 export const HEADER_HANDLE = 'card';
@@ -227,6 +233,21 @@ export function viewGraph(model: GraphModel, state: ViewState): GraphView {
       });
       continue;
     }
+    if (node.changed && state.reviewed.has(node.id)) {
+      shownRows.set(node.id, new Set());
+      cards.push({
+        kind: 'file',
+        id: node.id,
+        node,
+        rows: [],
+        hiddenRows: 0,
+        expanded: false,
+        reviewed: true,
+        width: CARD.width,
+        height: CARD.reviewedHeight,
+      });
+      continue;
+    }
     const expanded = state.expandedFiles.has(node.id);
     const candidates = node.symbolIds
       .map((id) => model.symbol(id))
@@ -260,6 +281,7 @@ export function viewGraph(model: GraphModel, state: ViewState): GraphView {
       rows,
       hiddenRows: candidates.length - listed.length,
       expanded,
+      reviewed: false,
       width: CARD.width,
       height,
     });
@@ -345,6 +367,7 @@ function depthAmong(model: GraphModel, symbol: CodeSymbol, listed: ReadonlySet<S
 
 /** Vertical offset of a row's handle within its card. */
 export function rowOffset(card: FileCard, symbolId: SymbolId | null): number {
+  if (card.reviewed) return card.height / 2;
   const index = symbolId === null ? -1 : card.rows.findIndex((r) => r.symbol.id === symbolId);
   return index < 0 ? CARD.header / 2 : CARD.header + index * CARD.row + CARD.row / 2;
 }

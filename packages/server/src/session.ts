@@ -13,11 +13,15 @@ import type {
   GraphProgress,
   GraphResponse,
   PullRequestInfo,
+  ReviewStateResponse,
   ScopeInfo,
   SelectComparisonRequest,
+  ServerEvent,
   SessionInfo,
+  SetSymbolCheckedRequest,
+  SetViewedRequest,
 } from '@review-tool/core';
-import { summarizeFileDiff } from '@review-tool/core';
+import { reviewScopeKey, summarizeFileDiff } from '@review-tool/core';
 import type { ProjectIndexer } from '@review-tool/analyzers';
 import {
   FileClassifier,
@@ -33,12 +37,12 @@ import {
   type GitRepository,
   type RefsSpec,
 } from '@review-tool/git';
+import { pullRequestRef, type ViewedStateClient } from '@review-tool/github';
+import { ReviewStateTable, type Store } from '@review-tool/store';
+import { NotFoundError } from './errors.js';
 import { GraphBuilder } from './graph.js';
 import { resolvePullRequest } from './pull-request.js';
-
-export class NotFoundError extends Error {
-  override name = 'NotFoundError';
-}
+import { ReviewTracker } from './review.js';
 
 export interface SessionOptions {
   version: string;
@@ -50,7 +54,18 @@ export interface SessionOptions {
   indexer: ProjectIndexer;
   /** Local config file used instead of `.review-tool.yml` at the base revision. */
   configFile?: string;
+  /** Holds local review state; opened with `REVIEW_SCHEMA`. */
+  reviewStore: Store;
+  /** Syncs viewed state with GitHub in PR mode; null keeps it local. */
+  viewedClient: ViewedStateClient | null;
+  /** Retry waits for failed GitHub writes (default: 1 s, 4 s, 15 s). */
+  syncRetryDelaysMs?: readonly number[];
 }
+
+export type ReviewEvent = Extract<
+  ServerEvent,
+  { type: 'review-changed' } | { type: 'review-sync-failed' }
+>;
 
 interface Scope {
   info: ScopeInfo;
@@ -58,10 +73,14 @@ interface Scope {
   commits: CommitInfo[];
   config: LoadedConfig;
   classifier: FileClassifier;
+  review: ReviewTracker;
 }
 
 type Listener = (session: SessionInfo) => void;
 type ProgressListener = (progress: GraphProgress) => void;
+type ReviewListener = (event: ReviewEvent) => void;
+
+const DEFAULT_RETRY_DELAYS_MS = [1000, 4000, 15_000];
 
 /** A review session: one repository plus the comparison being reviewed. */
 export class ReviewSession {
@@ -72,6 +91,8 @@ export class ReviewSession {
   private graphAbort = new AbortController();
   private readonly listeners = new Set<Listener>();
   private readonly progressListeners = new Set<ProgressListener>();
+  private readonly reviewListeners = new Set<ReviewListener>();
+  private reviewVersion = 0;
   private readonly graphBuilder: GraphBuilder;
 
   private constructor(
@@ -100,6 +121,37 @@ export class ReviewSession {
   onGraphProgress(listener: ProgressListener): () => void {
     this.progressListeners.add(listener);
     return () => this.progressListeners.delete(listener);
+  }
+
+  /** Review state changes and failed GitHub writes. */
+  onReviewEvent(listener: ReviewListener): () => void {
+    this.reviewListeners.add(listener);
+    return () => this.reviewListeners.delete(listener);
+  }
+
+  review(): ReviewStateResponse {
+    return { version: ++this.reviewVersion, ...this.scope.review.state() };
+  }
+
+  setViewed(request: SetViewedRequest): ReviewStateResponse {
+    this.scope.review.setViewed(request);
+    return this.review();
+  }
+
+  setSymbolChecked(request: SetSymbolCheckedRequest): ReviewStateResponse {
+    this.scope.review.setSymbolChecked(request);
+    return this.review();
+  }
+
+  /** Refetches GitHub's viewed state in the background. */
+  refreshReview(): ReviewStateResponse {
+    this.scope.review.refresh();
+    return this.review();
+  }
+
+  /** Settles pending GitHub traffic of the current scope. */
+  reviewIdle(): Promise<void> {
+    return this.scope.review.idle();
   }
 
   info(): SessionInfo {
@@ -214,14 +266,67 @@ export class ReviewSession {
       ? await loadConfigFile(this.options.configFile)
       : await loadConfigAtRevision(this.repo, comparison.baseSha);
     const label = pullRequest ? `#${pullRequest.number} ${pullRequest.title}` : comparison.label;
+    const review = await this.createReviewTracker(spec, comparison, pullRequest);
     this.scope = {
       info: { spec, label, baseSha: comparison.baseSha, headSha: comparison.headSha, pullRequest },
       comparison: { ...comparison, spec, label },
       commits,
       config,
       classifier: new FileClassifier(config.config),
+      review,
     };
     this.setComparison(this.scope.comparison);
+    review.refresh();
+  }
+
+  private async createReviewTracker(
+    spec: ComparisonSpec,
+    comparison: Comparison,
+    pullRequest: PullRequestInfo | null,
+  ): Promise<ReviewTracker> {
+    const { reviewStore, viewedClient } = this.options;
+    const scopeKey = reviewScopeKey(
+      spec.kind === 'refs'
+        ? { ...spec, base: await this.stableRef(spec.base), head: await this.stableRef(spec.head) }
+        : spec.kind === 'commits'
+          ? { kind: 'commits', shas: comparison.commits }
+          : spec,
+    );
+    const tracker: ReviewTracker = new ReviewTracker({
+      table: new ReviewStateTable(reviewStore, this.repo.root, scopeKey),
+      scope: comparison,
+      github:
+        pullRequest && viewedClient
+          ? {
+              client: viewedClient,
+              pr: pullRequestRef(pullRequest),
+              retryDelaysMs: this.options.syncRetryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS,
+            }
+          : null,
+      // A replaced scope's tracker may still settle writes; only the current one reports.
+      onChange: () => {
+        if (this.scope.review === tracker)
+          this.emitReview({ type: 'review-changed', review: this.review() });
+      },
+      onSyncFailed: (path, viewed, message) => {
+        if (this.scope.review === tracker)
+          this.emitReview({ type: 'review-sync-failed', path, viewed, message });
+      },
+    });
+    return tracker;
+  }
+
+  /** `HEAD` names whatever is checked out; key the review by the branch instead. */
+  private async stableRef(ref: string): Promise<string> {
+    if (ref !== 'HEAD') return ref;
+    const branch = await this.repo
+      .text(['symbolic-ref', '--quiet', '--short', 'HEAD'])
+      .catch(() => '');
+    return branch.trim() || (await this.repo.resolveCommit('HEAD'));
+  }
+
+  private emitReview(event: ReviewEvent): void {
+    for (const listener of this.reviewListeners) listener(event);
   }
 
   private async resolvePr(
@@ -234,6 +339,7 @@ export class ReviewSession {
 
   private setComparison(comparison: Comparison): void {
     this.comparison = comparison;
+    this.scope.review.setComparison(comparison, comparison === this.scope.comparison);
     this.fileList = null;
     this.graphAbort.abort();
     this.graphAbort = new AbortController();

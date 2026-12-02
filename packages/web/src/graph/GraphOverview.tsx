@@ -2,6 +2,7 @@ import type { GraphProgress, GraphResponse } from '@review-tool/core/protocol';
 import { ReactFlowProvider } from '@xyflow/react';
 import { GraphCanvas, type GraphFocus, type GraphSelection } from './GraphCanvas.js';
 import type { GraphModel } from './model.js';
+import type { GraphReview } from './nodes.js';
 
 export interface GraphOverviewProps {
   model: GraphModel | null;
@@ -11,6 +12,9 @@ export interface GraphOverviewProps {
   selection: GraphSelection | null;
   focus: GraphFocus | null;
   theme: 'light' | 'dark';
+  reviewed: ReadonlySet<string>;
+  review: GraphReview | null;
+  onOrder(paths: string[]): void;
   onSelect(path: string, symbolId: string | null): void;
   onNavigate(path: string, symbolId: string | null): void;
 }

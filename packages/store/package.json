@@ -14,5 +14,7 @@
   "files": [
     "dist"
   ],
-  "dependencies": {}
+  "dependencies": {
+    "@review-tool/core": "0.1.0"
+  }
 }

@@ -83,6 +83,7 @@ Merge commits that bring the base branch in are hidden by default.
 - Per-file viewed (+ optional per-symbol ticks inside a card as an aid).
 - PR mode: bidirectional sync with GitHub `markFileAsViewed` / `unmarkFileAsViewed` (GraphQL), and read `viewerViewedState`.
 - Non-PR mode: SQLite keyed by `(repo, base sha, head sha, path, diff hash)`.
+  - *Deviation (M3):* marks are keyed by `(repo, review scope, view, path)` and store the diff hash plus base/head sha as data. The scope is the PR number or the comparison as written (`main...feature`), so a new push still finds the earlier tick and can flag it as changed; keying by head sha would drop every tick on each push. PR mode stores the same marks locally (hash at tick time, offline fallback).
 - If a file's diff hash changes, it reverts to unreviewed with a "changed since viewed" badge.
 - Viewed in a commit-subset view counts for the full PR only if the file's full-PR diff hash is unchanged; otherwise it is stored for that subset view.
 

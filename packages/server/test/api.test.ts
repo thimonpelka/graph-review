@@ -3,11 +3,14 @@ import type {
   CommitListResponse,
   FileDiffResponse,
   FileListResponse,
+  ReviewStateResponse,
+  ServerEvent,
   SessionInfo,
 } from '@review-tool/core';
 import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
 import { GitRepository } from '@review-tool/git';
 import { createApp, ReviewSession } from '@review-tool/server';
+import { REVIEW_SCHEMA, Store } from '@review-tool/store';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FixtureRepo } from '../../../test-utils/fixture-repo.js';
@@ -16,6 +19,7 @@ describe('HTTP API', () => {
   let fixture: FixtureRepo;
   let repo: GitRepository;
   let app: FastifyInstance;
+  let session: ReviewSession;
   const sha: Record<string, string> = {};
 
   const get = async <T>(url: string): Promise<T> => {
@@ -45,7 +49,7 @@ describe('HTTP API', () => {
     fixture.git('checkout', '--quiet', 'feature');
     fixture.git('merge', '--quiet', '--no-ff', '-m', 'merge main', 'main');
     repo = await GitRepository.open(fixture.root);
-    const session = await ReviewSession.create(
+    session = await ReviewSession.create(
       repo,
       { kind: 'refs', base: 'main', head: 'feature', mode: 'three-dot' },
       {
@@ -56,6 +60,8 @@ describe('HTTP API', () => {
           createDefaultAnalyzers(createAnalysisHost({ threads: 0 })),
           null,
         ),
+        reviewStore: Store.open(':memory:', [REVIEW_SCHEMA]),
+        viewedClient: null,
       },
     );
     app = await createApp({ session });
@@ -141,5 +147,77 @@ describe('HTTP API', () => {
     expect(notFound.statusCode).toBe(404);
     const foreign = await app.inject({ url: '/api/session', headers: { host: 'evil.example' } });
     expect(foreign.statusCode).toBe(403);
+  });
+
+  it('serves and updates local review state', async () => {
+    const events: ServerEvent[] = [];
+    const stop = session.onReviewEvent((event) => events.push(event));
+    const initial = await get<ReviewStateResponse>('/api/review');
+    expect(initial.sync).toEqual({
+      mode: 'local',
+      status: null,
+      error: null,
+      fetchedAt: null,
+      pending: 0,
+    });
+    expect(Object.values(initial.changeSets[0]!.files).map((f) => f.status)).toEqual(
+      Array(4).fill('unreviewed'),
+    );
+
+    const marked = await post('/api/review/viewed', {
+      changeSet: 'all',
+      paths: ['src/a.ts', 'generated/client.ts'],
+      viewed: true,
+    });
+    expect(marked.statusCode, marked.body).toBe(200);
+    const state = marked.json<ReviewStateResponse>();
+    expect(state.version).toBeGreaterThan(initial.version);
+    expect(state.changeSets[0]!.files['src/a.ts']).toMatchObject({
+      status: 'viewed',
+      syncing: false,
+    });
+    expect(events.some((e) => e.type === 'review-changed')).toBe(true);
+    stop();
+
+    // b.ts changes only in commit three, so a tick in that subset counts for the full scope.
+    await post('/api/comparison', { kind: 'commits', shas: [sha.three] });
+    await post('/api/review/viewed', { changeSet: 'all', paths: ['src/b.ts'], viewed: true });
+    const ticked = await post('/api/review/symbols', {
+      changeSet: 'all',
+      path: 'src/b.ts',
+      symbolId: 'src/b.ts#b',
+      checked: true,
+    });
+    expect(ticked.json<ReviewStateResponse>().changeSets[0]!.files['src/b.ts']).toMatchObject({
+      status: 'viewed',
+      checkedSymbols: ['src/b.ts#b'],
+    });
+    await post('/api/comparison', { kind: 'scope' });
+    const full = await get<ReviewStateResponse>('/api/review');
+    expect(full.changeSets[0]!.files['src/b.ts']!.status).toBe('viewed');
+
+    const unmarked = await post('/api/review/viewed', {
+      changeSet: 'all',
+      paths: ['src/a.ts'],
+      viewed: false,
+    });
+    expect(unmarked.json<ReviewStateResponse>().changeSets[0]!.files['src/a.ts']!.status).toBe(
+      'unreviewed',
+    );
+    expect((await post('/api/review/refresh', undefined)).statusCode).toBe(200);
+  });
+
+  it('rejects invalid review requests', async () => {
+    expect(
+      (await post('/api/review/viewed', { changeSet: 'all', paths: [], viewed: true })).statusCode,
+    ).toBe(400);
+    expect(
+      (await post('/api/review/viewed', { changeSet: 'all', paths: ['nope'], viewed: true }))
+        .statusCode,
+    ).toBe(404);
+    expect(
+      (await post('/api/review/viewed', { changeSet: 'x', paths: ['src/a.ts'], viewed: true }))
+        .statusCode,
+    ).toBe(404);
   });
 });

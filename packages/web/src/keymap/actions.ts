@@ -43,17 +43,22 @@ export const ACTIONS = [
     id: 'review.nextUnreviewed',
     keys: ['n'],
     label: 'next unreviewed',
-    description: 'Open the next file not marked as viewed',
-    plannedFor: 'M3',
+    description:
+      'Go to the next file that needs review: graph cards in call order (columns left to right, top to bottom), then the side groups; generated files are skipped',
     hint: true,
   },
   {
     id: 'review.toggleViewed',
     keys: ['v'],
     label: 'viewed',
-    description: 'Toggle the Viewed mark of the current file',
-    plannedFor: 'M3',
+    description: 'Toggle the Viewed mark of the current file (synced with GitHub in PR mode)',
     hint: true,
+  },
+  {
+    id: 'review.refresh',
+    keys: ['r'],
+    label: 'refresh',
+    description: "Refetch GitHub's viewed state (PR mode)",
   },
   {
     id: 'comment.add',

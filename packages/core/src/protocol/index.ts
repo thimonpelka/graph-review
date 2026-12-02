@@ -10,8 +10,9 @@ import type {
 } from '../model/comparison.js';
 import type { FileCategory, FileDiff, FileDiffSummary } from '../model/diff.js';
 import type { Graph } from '../model/graph.js';
+import type { FileReviewStatus } from '../review/index.js';
 
-export type { FileCategory };
+export type { FileCategory, FileReviewStatus };
 
 export interface RepoInfo {
   /** Absolute path of the working tree root. */
@@ -162,6 +163,56 @@ export interface GraphResponse {
   warnings: string[];
 }
 
+export interface FileReview {
+  status: FileReviewStatus;
+  /** When the tick that applies was made; null when unknown (viewed on GitHub). */
+  viewedAt: string | null;
+  /** Per-symbol ticks (an aid; only the file tick counts), cleared when the diff changes. */
+  checkedSymbols: string[];
+  /** A GitHub write for this file is queued or in flight. */
+  syncing: boolean;
+}
+
+export interface ChangeSetReview {
+  id: string;
+  /** Keyed by file path; every file of the change set has an entry. */
+  files: Record<string, FileReview>;
+}
+
+export type ReviewSyncStatus = 'loading' | 'ok' | 'error';
+
+export interface ReviewSyncInfo {
+  /** `github`: viewed state is synced with the PR; `local`: stored on this machine only. */
+  mode: 'github' | 'local';
+  /** GitHub fetch state; null in local mode. */
+  status: ReviewSyncStatus | null;
+  error: string | null;
+  /** ISO-8601 time of the last successful fetch. */
+  fetchedAt: string | null;
+  /** Queued or in-flight GitHub writes. */
+  pending: number;
+}
+
+export interface ReviewStateResponse {
+  /** Increases with every state the server hands out; clients drop older ones. */
+  version: number;
+  changeSets: ChangeSetReview[];
+  sync: ReviewSyncInfo;
+}
+
+export interface SetViewedRequest {
+  changeSet: string;
+  paths: string[];
+  viewed: boolean;
+}
+
+export interface SetSymbolCheckedRequest {
+  changeSet: string;
+  path: string;
+  symbolId: string;
+  checked: boolean;
+}
+
 export interface ApiError {
   error: string;
   message: string;
@@ -180,6 +231,19 @@ export interface ApiEndpoints {
   'GET /api/files/diff': { query: FileDiffQuery; body: undefined; response: FileDiffResponse };
   'GET /api/blob': { query: BlobQuery; body: undefined; response: BlobResponse };
   'GET /api/graph': { query: GraphQuery; body: undefined; response: GraphResponse };
+  'GET /api/review': { query: undefined; body: undefined; response: ReviewStateResponse };
+  'POST /api/review/viewed': {
+    query: undefined;
+    body: SetViewedRequest;
+    response: ReviewStateResponse;
+  };
+  'POST /api/review/symbols': {
+    query: undefined;
+    body: SetSymbolCheckedRequest;
+    response: ReviewStateResponse;
+  };
+  /** Refetches GitHub's viewed state in the background; responds immediately. */
+  'POST /api/review/refresh': { query: undefined; body: undefined; response: ReviewStateResponse };
 }
 
 export type ApiRoute = keyof ApiEndpoints;
@@ -191,4 +255,7 @@ export type ServerEvent =
   | { type: 'hello'; version: string }
   | { type: 'session-changed'; session: SessionInfo }
   | { type: 'graph-progress'; progress: GraphProgress }
+  | { type: 'review-changed'; review: ReviewStateResponse }
+  /** A GitHub write failed for good; the file's state was rolled back. */
+  | { type: 'review-sync-failed'; path: string; viewed: boolean; message: string }
   | { type: 'error'; message: string };

@@ -189,7 +189,56 @@ a.top-bar__scope:hover {
 }
 
 .top-bar__counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--fg-muted);
+}
+
+.top-bar__counter strong {
+  color: var(--fg);
+}
+
+.top-bar__meter {
+  display: inline-block;
+  width: 60px;
+  height: 4px;
+  margin-left: 4px;
+  border-radius: 2px;
+  background: var(--bg-inset);
+  overflow: hidden;
+}
+
+.top-bar__meter span {
+  display: block;
+  height: 100%;
+  background: var(--add);
+  transition: width 0.25s ease;
+}
+
+.sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.sync--local {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.sync--error {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--fg);
+}
+
+.sync .spinner {
+  width: 11px;
+  height: 11px;
 }
 
 .icon-button {
@@ -227,6 +276,36 @@ a.top-bar__scope:hover {
 .banner--error {
   background: var(--error-bg);
   border-color: var(--error-border);
+}
+
+.banner--dismissible {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.banner--dismissible .link-button {
+  margin-left: auto;
+}
+
+/* Review state */
+
+.review-badge {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--fg);
+}
+
+.viewed-box {
+  margin: 0;
+  accent-color: var(--add);
+  cursor: pointer;
 }
 
 .notice {
@@ -306,19 +385,34 @@ a.top-bar__scope:hover {
   font-weight: 400;
 }
 
+.file-group__bar {
+  display: flex;
+  align-items: center;
+}
+
+.file-group__bulk {
+  flex: none;
+  margin-right: 12px;
+  font-size: 11px;
+}
+
 .file-group--generated .file-row {
   opacity: 0.6;
 }
 
 .file-row {
   display: grid;
-  grid-template-columns: 18px auto 1fr auto;
+  grid-template-columns: 14px 18px auto 1fr auto auto;
   align-items: center;
   gap: 8px;
   padding: 2px 12px 2px 14px;
   cursor: pointer;
   white-space: nowrap;
   border-left: 2px solid transparent;
+}
+
+.file-row.is-viewed > :not(.viewed-box) {
+  opacity: 0.55;
 }
 
 .file-row:hover {
@@ -436,6 +530,16 @@ a.top-bar__scope:hover {
   align-items: center;
   gap: 4px;
   color: var(--fg-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.viewed-toggle.is-viewed {
+  color: var(--add);
+}
+
+.viewed-toggle.is-syncing {
+  opacity: 0.7;
 }
 
 .segmented {

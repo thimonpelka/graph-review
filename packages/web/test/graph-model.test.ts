@@ -89,7 +89,11 @@ describe('graph view model', () => {
   const model = new GraphModel(graph);
 
   it('shows collapsed chains as one card and routes edges through it', () => {
-    const view = viewGraph(model, { expandedChains: new Set(), expandedFiles: new Set() });
+    const view = viewGraph(model, {
+      expandedChains: new Set(),
+      expandedFiles: new Set(),
+      reviewed: new Set(),
+    });
     expect(view.cards.map((c) => c.id)).toEqual(['A', 'collapsed:B', 'D', 'T']);
     expect(
       view.edges.map((e) => [e.source, e.sourceHandle, e.target, e.targetHandle, e.style]),
@@ -111,6 +115,7 @@ describe('graph view model', () => {
     const view = viewGraph(model, {
       expandedChains: new Set(['collapsed:B']),
       expandedFiles: new Set(['A']),
+      reviewed: new Set(),
     });
     expect(view.cards.map((c) => c.id)).toEqual(['A', 'B', 'C', 'D', 'T']);
     const rows = Object.fromEntries(
@@ -126,6 +131,23 @@ describe('graph view model', () => {
       C: ['Do'],
       D: ['End'],
       T: [],
+    });
+  });
+
+  it('shrinks reviewed cards to a header and keeps their edges', () => {
+    const view = viewGraph(model, {
+      expandedChains: new Set(),
+      expandedFiles: new Set(),
+      reviewed: new Set(['A']),
+    });
+    const a = view.cards[0] as FileCard;
+    expect(a).toMatchObject({ reviewed: true, rows: [], height: CARD.reviewedHeight });
+    expect(rowOffset(a, aRun.id)).toBe(CARD.reviewedHeight / 2);
+    expect(view.edges.filter((e) => e.source === 'A' || e.target === 'A')).toHaveLength(3);
+    expect(view.edges[0]).toMatchObject({
+      source: 'A',
+      sourceHandle: 'card',
+      target: 'collapsed:B',
     });
   });
 

@@ -73,8 +73,8 @@ export async function layoutGraph(view: GraphView, signal: AbortSignal): Promise
     const list = ports.get(card.id) ?? [];
     if (list.some((p) => p.id === id)) return;
     const y =
-      card.kind === 'file' && handle !== HEADER_HANDLE
-        ? rowOffset(card, handle.slice(side.length + 1))
+      card.kind === 'file'
+        ? rowOffset(card, handle === HEADER_HANDLE ? null : handle.slice(side.length + 1))
         : CARD.header / 2;
     list.push({
       id,

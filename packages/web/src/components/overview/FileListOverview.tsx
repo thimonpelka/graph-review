@@ -1,10 +1,19 @@
-import type { FileEntry } from '@review-tool/core/protocol';
+import type { FileEntry, FileReview } from '@review-tool/core/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { sameFile } from '../../lib/file-groups.js';
+import { reviewOf } from '../../lib/review.js';
 import { StatusBadge } from '../StatusBadge.js';
+import { ChangedBadge, ViewedBox } from '../ViewedBox.js';
 import type { OverviewProps } from './types.js';
 
-export function FileListOverview({ changeSets, selected, focused, onSelect }: OverviewProps) {
+export function FileListOverview({
+  changeSets,
+  selected,
+  focused,
+  review,
+  onSelect,
+  onSetViewed,
+}: OverviewProps) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -28,25 +37,45 @@ export function FileListOverview({ changeSets, selected, focused, onSelect }: Ov
           {cs.groups.map((group) => {
             const key = `${cs.id}:${group.category}`;
             const isCollapsed = collapsed.has(key);
+            const reviewFor = (path: string) => reviewOf(review, { changeSetId: cs.id, path });
+            const unviewed = group.files
+              .filter((f) => reviewFor(f.path)?.status !== 'viewed')
+              .map((f) => f.path);
+            const viewedCount = group.files.length - unviewed.length;
             return (
               <div key={key} className={`file-group file-group--${group.category}`}>
-                <button
-                  type="button"
-                  className="file-group__header"
-                  aria-expanded={!isCollapsed}
-                  onClick={() => toggle(key)}
-                >
-                  <span className="file-group__chevron">{isCollapsed ? '▸' : '▾'}</span>
-                  {group.title}
-                  <span className="file-group__count">{group.files.length}</span>
-                </button>
+                <div className="file-group__bar">
+                  <button
+                    type="button"
+                    className="file-group__header"
+                    aria-expanded={!isCollapsed}
+                    onClick={() => toggle(key)}
+                  >
+                    <span className="file-group__chevron">{isCollapsed ? '▸' : '▾'}</span>
+                    {group.title}
+                    <span className="file-group__count">
+                      {viewedCount}/{group.files.length}
+                    </span>
+                  </button>
+                  {group.category === 'generated' && review && unviewed.length > 0 && (
+                    <button
+                      type="button"
+                      className="link-button file-group__bulk"
+                      onClick={() => onSetViewed(cs.id, unviewed, true)}
+                    >
+                      mark all viewed
+                    </button>
+                  )}
+                </div>
                 {!isCollapsed &&
                   group.files.map((file) => (
                     <FileRow
                       key={file.path}
                       file={file}
+                      review={reviewFor(file.path)}
                       selected={sameFile(selected, { changeSetId: cs.id, path: file.path })}
                       onClick={() => onSelect({ changeSetId: cs.id, path: file.path })}
+                      onViewed={(viewed) => onSetViewed(cs.id, [file.path], viewed)}
                     />
                   ))}
               </div>
@@ -60,12 +89,16 @@ export function FileListOverview({ changeSets, selected, focused, onSelect }: Ov
 
 function FileRow({
   file,
+  review,
   selected,
   onClick,
+  onViewed,
 }: {
   file: FileEntry;
+  review: FileReview | null;
   selected: boolean;
   onClick(): void;
+  onViewed(viewed: boolean): void;
 }) {
   const slash = file.path.lastIndexOf('/');
   const name = file.path.slice(slash + 1);
@@ -74,15 +107,17 @@ function FileRow({
     <div
       role="treeitem"
       aria-selected={selected}
-      className={`file-row${selected ? ' is-selected' : ''}`}
+      className={`file-row${selected ? ' is-selected' : ''}${review?.status === 'viewed' ? ' is-viewed' : ''}`}
       onClick={onClick}
       title={
         file.oldPath && file.oldPath !== file.newPath ? `${file.oldPath} → ${file.path}` : file.path
       }
     >
+      <ViewedBox review={review} onChange={onViewed} />
       <StatusBadge status={file.status} />
       <span className="file-row__name">{name}</span>
       <span className="file-row__dir">{dir}</span>
+      <span>{review?.status === 'changed-since-viewed' && <ChangedBadge />}</span>
       <span className="file-row__stats">
         {file.binary ? (
           <span className="muted">bin</span>

@@ -1,5 +1,5 @@
 import type { CodeSymbol, FileDiff } from '@review-tool/core';
-import type { BlobResponse, FileDiffResponse } from '@review-tool/core/protocol';
+import type { BlobResponse, FileDiffResponse, FileReview } from '@review-tool/core/protocol';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.js';
 import type { ChangeSetGroups, FileRef } from '../lib/file-groups.js';
@@ -7,6 +7,7 @@ import { scrollToLine } from '../lib/scroll-to-line.js';
 import { RelationList, type Relations } from './RelationList.js';
 import { SourceView } from './SourceView.js';
 import { StatusBadge } from './StatusBadge.js';
+import { ChangedBadge } from './ViewedBox.js';
 
 // The renderer bundles syntax highlighting; load it on first use to keep the shell fast.
 const DiffViewer = lazy(async () => ({ default: (await import('./DiffViewer.js')).DiffViewer }));
@@ -33,12 +34,15 @@ export interface DetailPanelProps {
   /** Whether the file is part of the change set (else it is a context file from the graph). */
   inDiff: boolean;
   relations: Relations | null;
+  /** Review state of the selected file; null for context files. */
+  review: FileReview | null;
   focused: boolean;
   mode: 'split' | 'unified';
   wrap: boolean;
   theme: 'light' | 'dark';
   onModeChange(mode: 'split' | 'unified'): void;
   onNavigate(path: string, symbolId: string): void;
+  onViewedChange(viewed: boolean): void;
 }
 
 async function load(ref: FileRef, changeSet: ChangeSetGroups, inDiff: boolean): Promise<Loaded> {
@@ -68,10 +72,12 @@ export function DetailPanel(props: DetailPanelProps) {
     changeSet,
     inDiff,
     relations,
+    review,
     focused,
     mode,
     onModeChange,
     onNavigate,
+    onViewedChange,
   } = props;
   const [result, setResult] = useState<LoadResult | null>(null);
   const [forcedLarge, setForcedLarge] = useState<FileRef | null>(null);
@@ -126,9 +132,27 @@ export function DetailPanel(props: DetailPanelProps) {
         )}
         {current && !current.diff && <span className="chip">unchanged context</span>}
         <span className="spacer" />
-        <label className="viewed-toggle" title="Viewed state arrives in M3">
-          <input type="checkbox" disabled /> Viewed
-        </label>
+        {review?.status === 'changed-since-viewed' && <ChangedBadge />}
+        {review && (
+          <label
+            className={`viewed-toggle${review.status === 'viewed' ? ' is-viewed' : ''}${review.syncing ? ' is-syncing' : ''}`}
+            title={
+              review.syncing
+                ? 'Saving to GitHub…'
+                : review.viewedAt
+                  ? `Viewed ${new Date(review.viewedAt).toLocaleString()} (v)`
+                  : 'Mark as viewed (v)'
+            }
+          >
+            <input
+              type="checkbox"
+              className="viewed-box"
+              checked={review.status === 'viewed'}
+              onChange={(event) => onViewedChange(event.target.checked)}
+            />{' '}
+            Viewed
+          </label>
+        )}
         <div className="segmented" role="group" aria-label="Diff layout">
           <button
             type="button"

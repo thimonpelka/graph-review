@@ -1,8 +1,9 @@
 import type { Edge, EdgeEndpoint } from '@review-tool/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { useGraph } from './api/useGraph.js';
 import { useReviewSession } from './api/useReviewSession.js';
+import { useReviewState } from './api/useReviewState.js';
 import { CommitPicker } from './components/CommitPicker.js';
 import { DetailPanel } from './components/DetailPanel.js';
 import { HelpOverlay } from './components/HelpOverlay.js';
@@ -13,9 +14,11 @@ import { TopBar } from './components/TopBar.js';
 import type { GraphFocus } from './graph/GraphCanvas.js';
 import { GraphOverview } from './graph/GraphOverview.js';
 import { GraphModel } from './graph/model.js';
+import type { GraphReview } from './graph/nodes.js';
 import { useAction, KeymapProvider } from './keymap/KeymapProvider.js';
 import type { KeyContext } from './keymap/registry.js';
 import { flattenGroups, groupFiles, sameFile, stepFile, type FileRef } from './lib/file-groups.js';
+import { needsReview, nextUnreviewed, reviewCounter, reviewOf } from './lib/review.js';
 import { usePersistentState } from './lib/usePersistentState.js';
 
 type Pane = 'overview' | 'diff';
@@ -87,10 +90,13 @@ function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
 
   const changeSets = useMemo(() => (files ? groupFiles(files) : []), [files]);
   const order = useMemo(() => flattenGroups(changeSets), [changeSets]);
-  const totalFiles = order.length;
   const revision = session
     ? session.comparison.changeSets.map((cs) => `${cs.id}:${cs.baseRev}..${cs.headRev}`).join(' ')
     : null;
+  const reviewState = useReviewState(revision);
+  const { review, setViewed, setSymbolChecked } = reviewState;
+  const counter = useMemo(() => reviewCounter(changeSets, review), [changeSets, review]);
+  const [graphOrder, setGraphOrder] = useState<string[]>([]);
   const graphChangeSetId =
     (selected && changeSets.some((cs) => cs.id === selected.changeSetId)
       ? selected.changeSetId
@@ -99,6 +105,31 @@ function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
     null;
   const graph = useGraph(overviewMode === 'graph' ? graphChangeSetId : null, revision);
   const model = useMemo(() => (graph.data ? new GraphModel(graph.data.graph) : null), [graph.data]);
+
+  const graphFiles = review?.changeSets.find((cs) => cs.id === graphChangeSetId)?.files ?? null;
+  // A joined key keeps the set stable across review updates that do not change it.
+  const reviewedKey = Object.entries(graphFiles ?? {})
+    .filter(([, file]) => file.status === 'viewed')
+    .map(([path]) => path)
+    .sort()
+    .join('\n');
+  const reviewed = useMemo(
+    () => new Set(reviewedKey ? reviewedKey.split('\n') : []),
+    [reviewedKey],
+  );
+  const graphReview = useMemo<GraphReview | null>(
+    () =>
+      graphFiles && graphChangeSetId
+        ? {
+            files: graphFiles,
+            setViewed: (paths, viewed) => setViewed(graphChangeSetId, paths, viewed),
+            setSymbolChecked: (path, symbolId, checked) =>
+              setSymbolChecked({ changeSetId: graphChangeSetId, path }, symbolId, checked),
+          }
+        : null,
+    [graphFiles, graphChangeSetId, setViewed, setSymbolChecked],
+  );
+  const onGraphOrder = useCallback((paths: string[]) => setGraphOrder(paths), []);
 
   const firstFile = useMemo<Selection | null>(
     () => (order[0] ? { ...order[0], symbolId: null } : null),
@@ -136,6 +167,45 @@ function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
     if (overviewMode === 'graph') navigate(next.path, null);
   };
 
+  const currentReview = inDiff(current) ? reviewOf(review, current) : null;
+  const categories = useMemo(
+    () =>
+      new Map(
+        changeSets.flatMap((cs) =>
+          cs.groups.flatMap((g) => g.files.map((f) => [`${cs.id}\0${f.path}`, f.category])),
+        ),
+      ),
+    [changeSets],
+  );
+  const goToNextUnreviewed = () => {
+    // Graph: cards in visual (call) order first; the list order covers everything else.
+    const graphRefs =
+      overviewMode === 'graph' && graphChangeSetId
+        ? graphOrder.map((path) => ({ changeSetId: graphChangeSetId, path }))
+        : [];
+    const seen = new Set(graphRefs.map((ref) => ref.path));
+    const sequence = [
+      ...graphRefs,
+      ...order.filter((ref) => ref.changeSetId !== graphChangeSetId || !seen.has(ref.path)),
+    ];
+    const next = nextUnreviewed(sequence, current, (ref) => {
+      const category = categories.get(`${ref.changeSetId}\0${ref.path}`);
+      const status = reviewOf(review, ref)?.status;
+      return !!category && !!status && needsReview({ category, status });
+    });
+    if (!next) return;
+    setSelected({ ...next, symbolId: null });
+    if (overviewMode === 'graph') navigate(next.path, null);
+  };
+  const toggleViewed = () => {
+    if (current && currentReview) {
+      setViewed(current.changeSetId, [current.path], currentReview.status !== 'viewed');
+    }
+  };
+
+  useAction('review.nextUnreviewed', goToNextUnreviewed, !!review);
+  useAction('review.toggleViewed', toggleViewed, !!currentReview);
+  useAction('review.refresh', reviewState.refresh, review?.sync.mode === 'github');
   useAction('file.next', () => stepList(1));
   useAction('file.prev', () => stepList(-1));
   useAction('overview.down', () => stepList(1), overviewMode === 'list');
@@ -155,13 +225,24 @@ function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
     <div className="app">
       <TopBar
         session={session}
-        totalFiles={totalFiles}
+        counter={counter}
+        sync={review?.sync ?? null}
         loading={loading}
         theme={theme}
         onOpenPicker={() => setOverlay('picker')}
+        onNextUnreviewed={goToNextUnreviewed}
+        onRefreshReview={reviewState.refresh}
         onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
       />
       {error && <div className="banner banner--error">{error}</div>}
+      {reviewState.error && (
+        <div className="banner banner--error banner--dismissible" role="alert">
+          {reviewState.error}
+          <button type="button" className="link-button" onClick={reviewState.dismissError}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {session?.comparison.conflict && (
         <div className="banner banner--warning">
           The selected commits do not apply cleanly (
@@ -222,6 +303,9 @@ function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
                 selection={current && current.changeSetId === graphChangeSetId ? current : null}
                 focus={focus}
                 theme={theme}
+                reviewed={reviewed}
+                review={graphReview}
+                onOrder={onGraphOrder}
                 onSelect={selectPath}
                 onNavigate={navigate}
               />
@@ -230,7 +314,9 @@ function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
                 changeSets={changeSets}
                 selected={current}
                 focused={pane === 'overview'}
+                review={review}
                 onSelect={(ref) => setSelected({ ...ref, symbolId: null })}
+                onSetViewed={setViewed}
               />
             )}
           </div>
@@ -244,12 +330,16 @@ function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
               changeSet={changeSet}
               inDiff={inDiff(current)}
               relations={relations}
+              review={currentReview}
               focused={pane === 'diff'}
               mode={mode}
               wrap={wrap}
               theme={theme}
               onModeChange={setMode}
               onNavigate={navigate}
+              onViewedChange={(viewed) =>
+                current && setViewed(current.changeSetId, [current.path], viewed)
+              }
             />
           </div>
         </Panel>
