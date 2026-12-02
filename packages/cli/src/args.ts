@@ -1,0 +1,131 @@
+import { parseArgs } from 'node:util';
+import type { ComparisonSpec } from '@review-tool/core';
+
+export const USAGE = `Usage:
+  review-tool [--repo <path>] --pr <number>
+  review-tool [--repo <path>] --base <ref> --head <ref> [--two-dot]
+  review-tool [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b> | <a>...<b>
+
+Options:
+  --repo <path>     Repository to review (default: current directory)
+  --pr <number>     GitHub pull request (resolved with the gh CLI)
+  --base <ref>      Base of the comparison (three-dot / merge-base semantics)
+  --head <ref>      Head of the comparison (default: HEAD)
+  --two-dot         Diff --base and --head directly instead of from their merge base
+  --commits <list>  Commit selection; non-contiguous lists are combined
+  --remote <name>   Remote to fetch missing PR refs from (default: origin)
+  --port <number>   Port to listen on (default: random free port)
+  --no-open         Do not open the browser
+  --verbose         Log HTTP requests
+  -h, --help        Show this help
+  -v, --version     Show the version`;
+
+export interface CliOptions {
+  repo: string;
+  spec: ComparisonSpec;
+  port: number;
+  open: boolean;
+  remote: string;
+  verbose: boolean;
+}
+
+export type CliCommand =
+  { kind: 'run'; options: CliOptions } | { kind: 'help' } | { kind: 'version' };
+
+export class UsageError extends Error {
+  override name = 'UsageError';
+}
+
+export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
+  let values;
+  try {
+    ({ values } = parseArgs({
+      args: [...argv],
+      strict: true,
+      allowPositionals: false,
+      options: {
+        repo: { type: 'string' },
+        pr: { type: 'string' },
+        base: { type: 'string' },
+        head: { type: 'string' },
+        'two-dot': { type: 'boolean', default: false },
+        commits: { type: 'string' },
+        remote: { type: 'string', default: 'origin' },
+        port: { type: 'string' },
+        'no-open': { type: 'boolean', default: false },
+        verbose: { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+        version: { type: 'boolean', short: 'v', default: false },
+      },
+    }));
+  } catch (error) {
+    throw new UsageError((error as Error).message);
+  }
+  if (values.help) return { kind: 'help' };
+  if (values.version) return { kind: 'version' };
+
+  const modes = [values.pr, values.base ?? values.head, values.commits].filter(
+    (v) => v !== undefined,
+  );
+  if (modes.length !== 1) {
+    throw new UsageError('specify exactly one of --pr, --base/--head, or --commits');
+  }
+  return {
+    kind: 'run',
+    options: {
+      repo: values.repo ?? cwd,
+      spec: toSpec(values),
+      port: parsePort(values.port),
+      open: !values['no-open'],
+      remote: values.remote,
+      verbose: values.verbose,
+    },
+  };
+}
+
+function toSpec(values: {
+  pr?: string | undefined;
+  base?: string | undefined;
+  head?: string | undefined;
+  commits?: string | undefined;
+  'two-dot': boolean;
+}): ComparisonSpec {
+  if (values.pr !== undefined) {
+    const number = Number(values.pr.replace(/^#/, ''));
+    if (!Number.isInteger(number) || number <= 0)
+      throw new UsageError(`invalid --pr: ${values.pr}`);
+    return { kind: 'pr', number };
+  }
+  if (values.commits !== undefined) return parseCommits(values.commits);
+  if (values.base === undefined) throw new UsageError('--head requires --base');
+  return {
+    kind: 'refs',
+    base: values.base,
+    head: values.head ?? 'HEAD',
+    mode: values['two-dot'] ? 'two-dot' : 'three-dot',
+  };
+}
+
+/** `a..b` and `a...b` are git ranges; anything else is a comma-separated commit list. */
+export function parseCommits(value: string): ComparisonSpec {
+  const range = /^([^,\s]+?)(\.{2,3})([^,\s.][^,\s]*)$/.exec(value.trim());
+  if (range) {
+    const [, base = '', dots, head = ''] = range;
+    return { kind: 'refs', base, head, mode: dots === '...' ? 'three-dot' : 'two-dot' };
+  }
+  const shas = value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (shas.length === 0) throw new UsageError('--commits needs at least one commit');
+  return { kind: 'commits', shas };
+}
+
+function parsePort(value: string | undefined): number {
+  if (value === undefined) return 0;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new UsageError(`invalid --port: ${value}`);
+  }
+  return port;
+}

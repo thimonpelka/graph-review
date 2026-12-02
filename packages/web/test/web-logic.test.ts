@@ -1,0 +1,144 @@
+import type { FileDiff } from '@review-tool/core';
+import type { FileListResponse } from '@review-tool/core/protocol';
+import { describe, expect, it, vi } from 'vitest';
+import { ACTIONS } from '../src/keymap/actions.js';
+import { KeymapRegistry, normalizeKey } from '../src/keymap/registry.js';
+import { toUnifiedDiffText } from '../src/lib/diff-text.js';
+import { flattenGroups, groupFiles, stepFile } from '../src/lib/file-groups.js';
+import {
+  clickCommit,
+  EMPTY_SELECTION,
+  isContiguous,
+  orderedSelection,
+} from '../src/lib/selection.js';
+
+describe('commit selection', () => {
+  const order = ['a', 'b', 'c', 'd', 'e'];
+  const plain = { range: false, toggle: false };
+
+  it('supports click, shift-click ranges and ctrl-click toggles', () => {
+    let state = clickCommit(EMPTY_SELECTION, order, 'b', plain);
+    state = clickCommit(state, order, 'd', { range: true, toggle: false });
+    expect(orderedSelection(state, order)).toEqual(['b', 'c', 'd']);
+    expect(isContiguous(state, order)).toBe(true);
+
+    state = clickCommit(state, order, 'c', { range: false, toggle: true });
+    expect(orderedSelection(state, order)).toEqual(['b', 'd']);
+    expect(isContiguous(state, order)).toBe(false);
+
+    // ctrl+shift adds a range from the new anchor without dropping the rest.
+    state = clickCommit(state, order, 'a', { range: false, toggle: true });
+    state = clickCommit(state, order, 'a', { range: true, toggle: true });
+    expect(orderedSelection(state, order)).toEqual(['a', 'b', 'd']);
+  });
+
+  it('selects ranges upwards from the anchor', () => {
+    const state = clickCommit(clickCommit(EMPTY_SELECTION, order, 'd', plain), order, 'b', {
+      range: true,
+      toggle: false,
+    });
+    expect(orderedSelection(state, order)).toEqual(['b', 'c', 'd']);
+  });
+});
+
+describe('file grouping', () => {
+  const entry = (path: string, category: 'source' | 'test' | 'generated') =>
+    ({ path, category }) as FileListResponse['changeSets'][number]['files'][number];
+  const list: FileListResponse = {
+    changeSets: [
+      {
+        id: 'all',
+        label: 'x',
+        baseRev: 'b',
+        headRev: 'h',
+        files: [
+          entry('z.ts', 'source'),
+          entry('gen/api.ts', 'generated'),
+          entry('a.test.ts', 'test'),
+          entry('a.ts', 'source'),
+        ],
+      },
+    ],
+  };
+
+  it('orders changed, tests, generated and steps through them', () => {
+    const groups = groupFiles(list);
+    expect(groups[0]!.groups.map((g) => g.title)).toEqual(['Changed', 'Tests', 'Generated']);
+    const order = flattenGroups(groups);
+    expect(order.map((f) => f.path)).toEqual(['a.ts', 'z.ts', 'a.test.ts', 'gen/api.ts']);
+    expect(stepFile(order, null, 1)?.path).toBe('a.ts');
+    expect(stepFile(order, order[1]!, 1)?.path).toBe('a.test.ts');
+    expect(stepFile(order, order[3]!, 1)?.path).toBe('gen/api.ts');
+  });
+});
+
+describe('unified diff text', () => {
+  it('round-trips the parsed model and strips carriage returns', () => {
+    const file = {
+      path: 'f.cs',
+      oldPath: 'f.cs',
+      newPath: 'f.cs',
+      hunks: [
+        {
+          oldStart: 1,
+          oldLines: 1,
+          newStart: 1,
+          newLines: 1,
+          section: 'class A',
+          lines: [
+            { kind: 'del', text: 'old\r', oldLine: 1, newLine: null, noNewlineAtEof: false },
+            { kind: 'add', text: 'new', oldLine: null, newLine: 1, noNewlineAtEof: true },
+          ],
+        },
+      ],
+    } as unknown as FileDiff;
+    expect(toUnifiedDiffText(file)).toBe(
+      '--- a/f.cs\n+++ b/f.cs\n@@ -1,1 +1,1 @@ class A\n-old\n+new\n\\ No newline at end of file\n',
+    );
+  });
+});
+
+describe('keymap registry', () => {
+  const key = (k: string, shiftKey = false) =>
+    normalizeKey({ key: k, shiftKey, ctrlKey: false, metaKey: false, altKey: false });
+
+  it('normalizes keys', () => {
+    expect(key('?', true)).toBe('?');
+    expect(key('J', true)).toBe('J');
+    expect(key('ArrowDown', true)).toBe('Shift+ArrowDown');
+    expect(key(' ')).toBe('Space');
+  });
+
+  it('prefers context bindings and suspends globals in modal contexts', () => {
+    const registry = new KeymapRegistry(ACTIONS);
+    expect(registry.resolve('ArrowDown', 'overview')?.id).toBe('overview.down');
+    expect(registry.resolve('ArrowDown', 'picker')?.id).toBe('picker.down');
+    expect(registry.resolve('j', 'diff')?.id).toBe('hunk.next');
+    expect(registry.resolve('j', 'picker')).toBeUndefined();
+    expect(registry.resolve('?', 'help')?.id).toBe('help.close');
+  });
+
+  it('dispatches to bound handlers and treats planned actions as inert', () => {
+    const registry = new KeymapRegistry(ACTIONS);
+    const handler = vi.fn();
+    const unbind = registry.bind('hunk.next', handler);
+    expect(registry.dispatch('j', 'diff')).toBe(true);
+    expect(handler).toHaveBeenCalledOnce();
+    unbind();
+    expect(registry.dispatch('j', 'diff')).toBe(true);
+    expect(handler).toHaveBeenCalledOnce();
+
+    const planned = vi.fn();
+    registry.bind('review.toggleViewed', planned);
+    expect(registry.dispatch('v', 'overview')).toBe(true);
+    expect(planned).not.toHaveBeenCalled();
+    expect(registry.dispatch('x', 'overview')).toBe(false);
+  });
+
+  it('exposes every spec keybinding in the hints', () => {
+    const registry = new KeymapRegistry(ACTIONS);
+    const keys = registry.hints('diff').flatMap((h) => h.action.keys);
+    for (const k of ['j', 'k', 'n', 'v', 'c', 'ArrowLeft', 'ArrowRight', '?'])
+      expect(keys).toContain(k);
+  });
+});

@@ -1,0 +1,52 @@
+import type { ComparisonSpec } from '@review-tool/core';
+import { GitRepository } from '@review-tool/git';
+import { createApp } from './app.js';
+import { ReviewSession } from './session.js';
+
+export interface StartOptions {
+  repoPath: string;
+  spec: ComparisonSpec;
+  version: string;
+  /** 0 picks a free port. */
+  port?: number;
+  webRoot?: string;
+  remote?: string;
+  logger?: boolean;
+}
+
+export interface RunningServer {
+  url: string;
+  session: ReviewSession;
+  close(): Promise<void>;
+}
+
+/** Opens the repository, resolves the comparison and listens on 127.0.0.1. */
+export async function startServer(options: StartOptions): Promise<RunningServer> {
+  const repo = await GitRepository.open(options.repoPath);
+  try {
+    const session = await ReviewSession.create(repo, options.spec, {
+      version: options.version,
+      remote: options.remote ?? 'origin',
+      maxBlobBytes: 8 * 1024 * 1024,
+    });
+    const app = await createApp({
+      session,
+      ...(options.webRoot ? { webRoot: options.webRoot } : {}),
+      logger: options.logger ?? false,
+    });
+    await app.listen({ host: '127.0.0.1', port: options.port ?? 0 });
+    const address = app.server.address();
+    const port = typeof address === 'object' && address ? address.port : options.port;
+    return {
+      url: `http://127.0.0.1:${port}/`,
+      session,
+      async close() {
+        await app.close();
+        await repo.dispose();
+      },
+    };
+  } catch (error) {
+    await repo.dispose();
+    throw error;
+  }
+}

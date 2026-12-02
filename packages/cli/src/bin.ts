@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer } from '@review-tool/server';
+import open from 'open';
+import { parseCliArgs, USAGE, UsageError } from './args.js';
+
+const { version } = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+) as { version: string };
+
+/** The web package ships only its built assets; resolve them relative to its manifest. */
+function webRoot(): string {
+  return join(dirname(fileURLToPath(import.meta.resolve('@review-tool/web/package.json'))), 'dist');
+}
+
+/** Resolves to an exit code, or null while the server keeps running. */
+async function main(): Promise<number | null> {
+  const command = parseCliArgs(process.argv.slice(2), process.cwd());
+  if (command.kind === 'help') {
+    console.log(USAGE);
+    return 0;
+  }
+  if (command.kind === 'version') {
+    console.log(version);
+    return 0;
+  }
+  const { options } = command;
+  const started = Date.now();
+  const server = await startServer({
+    repoPath: options.repo,
+    spec: options.spec,
+    version,
+    port: options.port,
+    webRoot: webRoot(),
+    remote: options.remote,
+    logger: options.verbose,
+  });
+  const { scope, comparison } = server.session.info();
+  const files = comparison.changeSets.reduce((sum, cs) => sum + cs.fileCount, 0);
+  console.log(`review-tool ${version}`);
+  console.log(`  ${scope.label}`);
+  console.log(
+    `  ${comparison.mode}, ${comparison.commits.length} commits, ${files} files (${Date.now() - started} ms)`,
+  );
+  console.log(`  listening on ${server.url}  (Ctrl+C to stop)`);
+
+  const shutdown = () => {
+    void server.close().finally(() => process.exit(0));
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+  if (options.open) await open(server.url);
+  return null;
+}
+
+main().then(
+  (code) => {
+    if (code !== null) process.exit(code);
+  },
+  (error: unknown) => {
+    if (error instanceof UsageError) {
+      console.error(`error: ${error.message}\n\n${USAGE}`);
+      process.exit(2);
+    }
+    console.error(`error: ${(error as Error).message}`);
+    process.exit(1);
+  },
+);

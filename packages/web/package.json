@@ -1,0 +1,31 @@
+{
+  "name": "@review-tool/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser UI; the server serves the built dist/ folder.",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@git-diff-view/react": "^0.1.8",
+    "@review-tool/core": "0.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-resizable-panels": "^4.27.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.1"
+  }
+}

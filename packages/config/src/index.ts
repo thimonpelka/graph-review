@@ -1,0 +1,24 @@
+export {
+  createMatcher,
+  DEFAULT_GENERATED_PATTERNS,
+  DEFAULT_TEST_PATTERNS,
+  FileClassifier,
+  isGeneratedContent,
+  type Matcher,
+} from './classify.js';
+export {
+  CONFIG_FILE,
+  ConfigError,
+  loadConfigAtRevision,
+  parseConfig,
+  type LoadedConfig,
+} from './load.js';
+export {
+  bridgeSchema,
+  configSchema,
+  DEFAULT_CONFIG,
+  layerSchema,
+  type BridgeConfig,
+  type LayerConfig,
+  type ReviewToolConfig,
+} from './schema.js';

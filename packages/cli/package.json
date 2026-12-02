@@ -1,0 +1,18 @@
+{
+  "name": "@review-tool/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@review-tool/core": "0.1.0",
+    "@review-tool/server": "0.1.0",
+    "@review-tool/web": "0.1.0",
+    "open": "^11.0.4"
+  },
+  "bin": {
+    "review-tool": "./dist/bin.js"
+  }
+}

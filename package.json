@@ -1,0 +1,44 @@
+{
+  "name": "review-tool-monorepo",
+  "private": true,
+  "type": "module",
+  "description": "Review git changes as a call graph in a local browser UI.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/core",
+    "packages/git",
+    "packages/config",
+    "packages/github",
+    "packages/server",
+    "packages/web",
+    "packages/cli"
+  ],
+  "bin": {
+    "review-tool": "packages/cli/dist/bin.js"
+  },
+  "scripts": {
+    "build": "tsc -b && npm run build -w @review-tool/web",
+    "typecheck": "tsc -b && tsc -p tsconfig.tests.json && npm run typecheck -w @review-tool/web",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "dev": "node scripts/dev.mjs",
+    "clean": "node scripts/clean.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.4",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

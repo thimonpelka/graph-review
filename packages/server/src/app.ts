@@ -1,0 +1,129 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import fastifyStatic from '@fastify/static';
+import fastifyWebsocket from '@fastify/websocket';
+import type { ApiError, ApiEndpoints, ServerEvent } from '@review-tool/core';
+import { EVENTS_PATH } from '@review-tool/core';
+import { GitError } from '@review-tool/git';
+import { GhError } from '@review-tool/github';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import { ZodError } from 'zod';
+import {
+  blobQuerySchema,
+  commitListQuerySchema,
+  fileDiffQuerySchema,
+  selectComparisonSchema,
+} from './schemas.js';
+import { NotFoundError, type ReviewSession } from './session.js';
+
+export interface AppOptions {
+  session: ReviewSession;
+  /** Directory with the built web UI (index.html + assets); optional for API-only use. */
+  webRoot?: string;
+  logger?: boolean;
+}
+
+type Response<R extends keyof ApiEndpoints> = ApiEndpoints[R]['response'];
+
+/** Hosts accepted in the Host header; anything else is rejected to block DNS rebinding. */
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+export async function createApp(options: AppOptions): Promise<FastifyInstance> {
+  const { session } = options;
+  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 1024 * 1024 });
+
+  app.addHook('onRequest', async (request, reply) => {
+    const host = (request.headers.host ?? '').replace(/:\d+$/, '');
+    if (!LOCAL_HOSTS.has(host)) {
+      await reply.code(403).send(apiError('forbidden', 'only local connections are accepted'));
+    }
+  });
+
+  app.setErrorHandler((error, _request, reply) => sendError(reply, error));
+
+  await app.register(fastifyWebsocket);
+  const sockets = new Set<{ send(data: string): void }>();
+  const broadcast = (event: ServerEvent) => {
+    const data = JSON.stringify(event);
+    for (const socket of sockets) socket.send(data);
+  };
+  const unsubscribe = session.onChange((info) =>
+    broadcast({ type: 'session-changed', session: info }),
+  );
+  app.addHook('onClose', async () => unsubscribe());
+
+  app.get(EVENTS_PATH, { websocket: true }, (socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    socket.send(
+      JSON.stringify({ type: 'hello', version: session.info().version } satisfies ServerEvent),
+    );
+  });
+
+  app.get('/api/session', async (): Promise<Response<'GET /api/session'>> => session.info());
+
+  app.get('/api/commits', async (request): Promise<Response<'GET /api/commits'>> => {
+    const query = commitListQuerySchema.parse(request.query);
+    return session.commits(query.includeBaseMerges === 'true');
+  });
+
+  app.post('/api/comparison', async (request): Promise<Response<'POST /api/comparison'>> => {
+    return session.select(selectComparisonSchema.parse(request.body));
+  });
+
+  app.get('/api/files', async (): Promise<Response<'GET /api/files'>> => session.files());
+
+  app.get('/api/files/diff', async (request): Promise<Response<'GET /api/files/diff'>> => {
+    const query = fileDiffQuerySchema.parse(request.query);
+    return session.fileDiff(query.changeSet, query.path);
+  });
+
+  app.get('/api/blob', async (request): Promise<Response<'GET /api/blob'>> => {
+    const query = blobQuerySchema.parse(request.query);
+    return session.blob(query.rev, query.path);
+  });
+
+  await registerUi(app, options.webRoot);
+  return app;
+}
+
+async function registerUi(app: FastifyInstance, webRoot: string | undefined): Promise<void> {
+  const index = webRoot ? join(webRoot, 'index.html') : null;
+  if (webRoot && index && existsSync(index)) {
+    await app.register(fastifyStatic, { root: webRoot, index: 'index.html' });
+  }
+  app.setNotFoundHandler(async (request, reply) => {
+    if (request.url.startsWith('/api/') || request.method !== 'GET') {
+      return reply
+        .code(404)
+        .send(apiError('not_found', `no route ${request.method} ${request.url}`));
+    }
+    if (index && existsSync(index)) return reply.sendFile('index.html');
+    return reply
+      .type('text/plain')
+      .send('review-tool API is running, but the web UI is not built. Run `npm run build`.');
+  });
+}
+
+function sendError(reply: FastifyReply, error: unknown): FastifyReply {
+  if (error instanceof ZodError) {
+    return reply
+      .code(400)
+      .send(
+        apiError(
+          'bad_request',
+          error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        ),
+      );
+  }
+  if (error instanceof NotFoundError)
+    return reply.code(404).send(apiError('not_found', error.message));
+  if (error instanceof GitError || error instanceof GhError)
+    return reply.code(422).send(apiError('git_error', error.message));
+  const status = (error as { statusCode?: number }).statusCode ?? 500;
+  return reply.code(status).send(apiError('internal_error', (error as Error).message));
+}
+
+function apiError(error: string, message: string): ApiError {
+  return { error, message };
+}

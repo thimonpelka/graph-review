@@ -1,0 +1,198 @@
+import type { ActionDefinition } from './registry.js';
+
+/** Every keyboard action in the app. Components bind handlers by id. */
+export const ACTIONS = [
+  // Navigation (everywhere outside overlays)
+  {
+    id: 'hunk.next',
+    keys: ['j'],
+    label: 'next hunk',
+    description: 'Jump to the next change in the diff',
+    hint: true,
+  },
+  {
+    id: 'hunk.prev',
+    keys: ['k'],
+    label: 'prev hunk',
+    description: 'Jump to the previous change in the diff',
+    hint: true,
+  },
+  { id: 'file.next', keys: ['J'], label: 'next file', description: 'Open the next file' },
+  { id: 'file.prev', keys: ['K'], label: 'prev file', description: 'Open the previous file' },
+  {
+    id: 'focus.toggle',
+    keys: ['Tab'],
+    label: 'switch pane',
+    description: 'Move focus between the overview and the diff',
+    hint: true,
+  },
+  {
+    id: 'diff.toggleMode',
+    keys: ['s'],
+    label: 'split/unified',
+    description: 'Toggle split and unified diff layout',
+    hint: true,
+  },
+  {
+    id: 'diff.toggleWrap',
+    keys: ['w'],
+    label: 'wrap',
+    description: 'Toggle line wrapping in the diff',
+  },
+  {
+    id: 'review.nextUnreviewed',
+    keys: ['n'],
+    label: 'next unreviewed',
+    description: 'Open the next file not marked as viewed',
+    plannedFor: 'M3',
+    hint: true,
+  },
+  {
+    id: 'review.toggleViewed',
+    keys: ['v'],
+    label: 'viewed',
+    description: 'Toggle the Viewed mark of the current file',
+    plannedFor: 'M3',
+    hint: true,
+  },
+  {
+    id: 'comment.add',
+    keys: ['c'],
+    label: 'comment',
+    description: 'Comment on the current line or file',
+    plannedFor: 'M4',
+    hint: true,
+  },
+  {
+    id: 'graph.callers',
+    keys: ['ArrowLeft'],
+    label: 'callers',
+    description: 'Follow edges to callers (pans the graph)',
+    plannedFor: 'M2',
+    hint: true,
+  },
+  {
+    id: 'graph.callees',
+    keys: ['ArrowRight'],
+    label: 'callees',
+    description: 'Follow edges to callees (pans the graph)',
+    plannedFor: 'M2',
+    hint: true,
+  },
+  {
+    id: 'picker.open',
+    keys: ['p'],
+    label: 'commits',
+    description: 'Open the commit picker',
+    hint: true,
+  },
+  { id: 'theme.toggle', keys: ['t'], label: 'theme', description: 'Toggle light and dark theme' },
+  {
+    id: 'help.toggle',
+    keys: ['?'],
+    label: 'help',
+    description: 'Show all keybindings',
+    hint: true,
+  },
+
+  // Overview (file list now, graph in M2)
+  {
+    id: 'overview.down',
+    keys: ['ArrowDown'],
+    label: 'select',
+    description: 'Select the next file',
+    contexts: ['overview'],
+    hint: true,
+  },
+  {
+    id: 'overview.up',
+    keys: ['ArrowUp'],
+    label: 'select',
+    description: 'Select the previous file',
+    contexts: ['overview'],
+  },
+  {
+    id: 'overview.open',
+    keys: ['Enter'],
+    label: 'open diff',
+    description: 'Focus the diff of the selected file',
+    contexts: ['overview'],
+    hint: true,
+  },
+
+  // Commit picker
+  {
+    id: 'picker.down',
+    keys: ['ArrowDown'],
+    label: 'move',
+    description: 'Move the cursor down',
+    contexts: ['picker'],
+    hint: true,
+  },
+  {
+    id: 'picker.up',
+    keys: ['ArrowUp'],
+    label: 'move',
+    description: 'Move the cursor up',
+    contexts: ['picker'],
+  },
+  {
+    id: 'picker.extendDown',
+    keys: ['Shift+ArrowDown'],
+    label: 'extend',
+    description: 'Extend the range selection down',
+    contexts: ['picker'],
+    hint: true,
+  },
+  {
+    id: 'picker.extendUp',
+    keys: ['Shift+ArrowUp'],
+    label: 'extend',
+    description: 'Extend the range selection up',
+    contexts: ['picker'],
+  },
+  {
+    id: 'picker.toggle',
+    keys: ['Space'],
+    label: 'toggle',
+    description: 'Toggle the commit under the cursor (non-contiguous)',
+    contexts: ['picker'],
+    hint: true,
+  },
+  {
+    id: 'picker.all',
+    keys: ['a'],
+    label: 'all commits',
+    description: 'Select the whole comparison',
+    contexts: ['picker'],
+    hint: true,
+  },
+  {
+    id: 'picker.apply',
+    keys: ['Enter'],
+    label: 'apply',
+    description: 'Show the selected commits',
+    contexts: ['picker'],
+    hint: true,
+  },
+  {
+    id: 'picker.close',
+    keys: ['Escape'],
+    label: 'close',
+    description: 'Close the picker without changes',
+    contexts: ['picker'],
+    hint: true,
+  },
+
+  // Help overlay
+  {
+    id: 'help.close',
+    keys: ['Escape', '?'],
+    label: 'close',
+    description: 'Close help',
+    contexts: ['help'],
+    hint: true,
+  },
+] as const satisfies readonly ActionDefinition[];
+
+export type ActionId = (typeof ACTIONS)[number]['id'];
