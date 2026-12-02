@@ -22,4 +22,5 @@ export {
   type RemoteReviewThreads,
   type ReviewCommentsClient,
   type SubmitReviewInput,
+  type SubmittedReview,
 } from './review-comments.js';

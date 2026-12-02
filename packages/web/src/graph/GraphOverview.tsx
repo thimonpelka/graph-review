@@ -1,12 +1,17 @@
-import type { GraphProgress, GraphResponse } from '@review-tool/core/protocol';
+import type { GraphProgress } from '@review-tool/core/protocol';
 import { ReactFlowProvider } from '@xyflow/react';
+import type { LoadedGraph } from '../api/useGraph.js';
 import { GraphCanvas, type GraphFocus, type GraphSelection } from './GraphCanvas.js';
 import type { GraphModel } from './model.js';
 import type { GraphReview } from './nodes.js';
 
 export interface GraphOverviewProps {
   model: GraphModel | null;
-  response: GraphResponse | null;
+  loaded: LoadedGraph | null;
+  /** `loaded` is outdated; a new graph is being computed (e.g. after a reload). */
+  stale: boolean;
+  /** Changes when the view should fit the graph again (another comparison). */
+  fitKey: string;
   progress: GraphProgress | null;
   error: string | null;
   selection: GraphSelection | null;
@@ -27,9 +32,9 @@ const PHASE_LABELS: Record<GraphProgress['phase'], string> = {
 };
 
 export function GraphOverview(props: GraphOverviewProps) {
-  const { model, response, progress, error } = props;
+  const { model, loaded, stale, progress, error } = props;
   if (error) return <div className="notice notice--error">Graph failed: {error}</div>;
-  if (!model || !response) {
+  if (!model || !loaded) {
     const percent =
       progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null;
     return (
@@ -46,7 +51,7 @@ export function GraphOverview(props: GraphOverviewProps) {
       </div>
     );
   }
-  const { stats } = response;
+  const { stats, warnings } = loaded;
   return (
     <div className="graph-overview">
       <ReactFlowProvider>
@@ -57,10 +62,16 @@ export function GraphOverview(props: GraphOverviewProps) {
         <span className="legend legend--likely">likely / guess</span>
         <span className="legend legend--bridge">bridge</span>
         <span className="legend legend--weak">type use (selected)</span>
-        <span className="muted" title={response.warnings.join('\n')}>
-          {stats.indexedFiles} files · {stats.parsedFiles} parsed ·{' '}
-          {(stats.durationMs / 1000).toFixed(1)} s
-          {response.warnings.length > 0 ? ` · ${response.warnings.length} warnings` : ''}
+        <span className="muted" title={warnings.join('\n')}>
+          {stale ? (
+            'Updating graph…'
+          ) : (
+            <>
+              {stats.indexedFiles} files · {stats.parsedFiles} parsed ·{' '}
+              {(stats.durationMs / 1000).toFixed(1)} s{stats.cached ? ' (cached)' : ''}
+              {warnings.length > 0 ? ` · ${warnings.length} warnings` : ''}
+            </>
+          )}
         </span>
       </div>
     </div>

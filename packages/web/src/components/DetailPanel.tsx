@@ -1,7 +1,7 @@
-import type { CodeSymbol, FileDiff } from '@review-tool/core';
+import type { FileDiff, GraphSymbol } from '@review-tool/core';
 import type { LinePick } from '@review-tool/core/comments';
 import type { BlobResponse, FileDiffResponse, FileReview } from '@review-tool/core/protocol';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '../api/client.js';
 import { useAction } from '../keymap/KeymapProvider.js';
 import { commentTarget, fileThreads, type FileThreads, type LineRange } from '../lib/comments.js';
@@ -35,7 +35,7 @@ type LoadResult =
 export interface DetailPanelProps {
   selected: FileRef | null;
   /** Selected symbol inside the file; the view scrolls to it. */
-  symbol: CodeSymbol | null;
+  symbol: GraphSymbol | null;
   changeSet: ChangeSetGroups | null;
   /** Whether the file is part of the change set (else it is a context file from the graph). */
   inDiff: boolean;
@@ -51,6 +51,8 @@ export interface DetailPanelProps {
   onModeChange(mode: 'split' | 'unified'): void;
   onNavigate(path: string, symbolId: string): void;
   onViewedChange(viewed: boolean): void;
+  /** Pops the panel out into its own window, or docks it back. */
+  windowButton: ReactNode;
 }
 
 async function load(ref: FileRef, changeSet: ChangeSetGroups, inDiff: boolean): Promise<Loaded> {
@@ -240,6 +242,7 @@ export function DetailPanel(props: DetailPanelProps) {
             Unified
           </button>
         </div>
+        {props.windowButton}
       </header>
       {symbol && symbol.path === selected.path && (
         <div className="detail-panel__symbol" title={symbol.qualifiedName}>
@@ -247,7 +250,13 @@ export function DetailPanel(props: DetailPanelProps) {
         </div>
       )}
       {relations && <RelationList relations={relations} onNavigate={onNavigate} />}
-      <div className="detail-panel__body" ref={bodyRef} onMouseDown={lines.onMouseDown}>
+      <div
+        className="detail-panel__body"
+        ref={bodyRef}
+        data-line-scope={lines.scope}
+        onMouseDown={lines.onMouseDown}
+      >
+        {lines.css && <style>{lines.css}</style>}
         {error && <div className="notice notice--error">{error}</div>}
         {!error && !current && <div className="notice">Loading…</div>}
         {current && threads && (
@@ -281,7 +290,7 @@ export function DetailPanel(props: DetailPanelProps) {
   );
 }
 
-function ContextBody({ blob, symbol }: { blob: BlobResponse | null; symbol: CodeSymbol | null }) {
+function ContextBody({ blob, symbol }: { blob: BlobResponse | null; symbol: GraphSymbol | null }) {
   if (!blob?.exists) return <div className="notice">File not found at the head revision.</div>;
   if (blob.content === null) {
     return <div className="notice">{blob.binary ? 'Binary file.' : 'File too large to show.'}</div>;

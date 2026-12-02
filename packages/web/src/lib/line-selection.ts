@@ -1,16 +1,15 @@
 import type { DiffSide, LinePick } from '@review-tool/core/comments';
 import {
   useCallback,
-  useEffect,
+  useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent,
   type RefObject,
 } from 'react';
 import type { LineRange } from './comments.js';
-
-const SELECTED = 'is-line-selected';
 
 /** The diff line (side and number) a DOM node belongs to, in any diff layout or the source view. */
 export function lineOf(node: Node | null): LinePick | null {
@@ -48,32 +47,42 @@ function textSelection(container: HTMLElement): LineRange | null {
   return start && end ? { start, end } : null;
 }
 
-function covers(range: LineRange, side: DiffSide, line: number): boolean {
+/** Lines a range highlights: every line between same-side ends, else just the two ends. */
+function coveredLines(range: LineRange): LinePick[] {
   const { start, end } = range;
-  if (start.side === end.side) {
-    return (
-      side === end.side &&
-      line >= Math.min(start.line, end.line) &&
-      line <= Math.max(start.line, end.line)
-    );
+  if (start.side !== end.side) return [start, end];
+  const lines: LinePick[] = [];
+  for (let line = Math.min(start.line, end.line); line <= Math.max(start.line, end.line); line++) {
+    lines.push({ side: start.side, line });
   }
-  return (side === start.side && line === start.line) || (side === end.side && line === end.line);
+  return lines;
 }
 
-/** Line-number cells (diff) and line rows (source view) with their line. */
-function* numberedCells(container: HTMLElement): Generator<[HTMLElement, LinePick]> {
-  for (const element of container.querySelectorAll<HTMLElement>(
-    '[data-line-num], [data-line-new-num], [data-line-old-num], [data-source-line]',
-  )) {
-    const cell = (element.closest('td') ?? element.closest('.source-view__line')) as HTMLElement;
-    const line =
-      element.dataset.lineNewNum !== undefined
-        ? pick('RIGHT', element.dataset.lineNewNum)
-        : element.dataset.lineOldNum !== undefined
-          ? pick('LEFT', element.dataset.lineOldNum)
-          : lineOf(element);
-    if (cell && line) yield [cell, line];
-  }
+/** Selectors of the cells showing one line, in every diff layout and the source view. */
+function cellSelectors({ side, line }: LinePick): string[] {
+  const split = side === 'LEFT' ? 'old' : 'new';
+  const selectors = [
+    // Split layouts (normal and wrapped): one number cell per side.
+    `.diff-line-${split}-num:has(> [data-line-num="${line}"])`,
+    // Unified layout: one number cell holding both numbers.
+    `.diff-line-num:has([data-line-${split}-num="${line}"])`,
+  ];
+  if (side === 'RIGHT') selectors.push(`.source-view__line:has(> [data-source-line="${line}"])`);
+  return selectors;
+}
+
+/**
+ * Stylesheet highlighting the range inside the element carrying `data-line-scope="<scope>"`.
+ * Styling by the diff renderer's own attributes keeps the highlight across its re-renders,
+ * which replace the row elements a class would be set on.
+ */
+export function lineHighlightCss(scope: string, range: LineRange | null): string {
+  if (!range) return '';
+  const selectors = coveredLines(range).flatMap(cellSelectors);
+  return `[data-line-scope="${scope}"] :is(${selectors.join(', ')}) {
+  background: var(--bg-selected) !important;
+  box-shadow: inset 3px 0 0 var(--accent);
+}`;
 }
 
 export interface LineSelection {
@@ -82,11 +91,16 @@ export interface LineSelection {
   /** The text selection's lines, else the clicked range. */
   current(): LineRange | null;
   onMouseDown(event: MouseEvent): void;
+  /** Value for the container's `data-line-scope` attribute, which {@link css} is scoped to. */
+  scope: string;
+  /** Highlight of {@link cursor}, to render in a `<style>` element. */
+  css: string;
 }
 
 /**
  * Tracks the "current line" of a diff or source view: click a line to select it, shift-click
- * to extend; selected lines are highlighted. `resetKey` clears the selection (another file).
+ * to extend; selected lines are highlighted through {@link LineSelection.css}. `resetKey`
+ * clears the selection (another file).
  */
 export function useLineSelection(
   container: RefObject<HTMLElement | null>,
@@ -97,33 +111,12 @@ export function useLineSelection(
     range: null,
   });
   const cursor = state.key === resetKey ? state.range : null;
+  const scope = useId();
+  const css = useMemo(() => lineHighlightCss(scope, cursor), [scope, cursor]);
   const cursorRef = useRef(cursor);
   useLayoutEffect(() => {
     cursorRef.current = cursor;
   });
-
-  // The diff renders asynchronously; re-apply the highlight when its rows change.
-  useEffect(() => {
-    const root = container.current;
-    if (!root) return undefined;
-    const apply = () => {
-      for (const element of root.querySelectorAll(`.${SELECTED}`))
-        element.classList.remove(SELECTED);
-      if (!cursor) return;
-      for (const [cell, line] of numberedCells(root)) {
-        if (covers(cursor, line.side, line.line)) cell.classList.add(SELECTED);
-      }
-    };
-    apply();
-    if (!cursor) return undefined;
-    const observer = new MutationObserver(() => {
-      observer.disconnect();
-      apply();
-      observer.observe(root, { childList: true, subtree: true });
-    });
-    observer.observe(root, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, [container, cursor]);
 
   const onMouseDown = useCallback(
     (event: MouseEvent) => {
@@ -144,5 +137,7 @@ export function useLineSelection(
     current: () =>
       (container.current ? textSelection(container.current) : null) ?? cursorRef.current,
     onMouseDown,
+    scope,
+    css,
   };
 }

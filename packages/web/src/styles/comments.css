@@ -97,14 +97,6 @@ button:disabled {
   margin-left: 0;
 }
 
-/* Selected diff lines (click, shift-click) */
-
-.diff-viewer td.is-line-selected,
-.source-view__line.is-line-selected {
-  background: var(--bg-selected) !important;
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
 /* File-level section above the diff */
 
 .file-comments {

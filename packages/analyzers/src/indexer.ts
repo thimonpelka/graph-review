@@ -10,6 +10,12 @@ import type {
 } from '@review-tool/core';
 import { SymbolTable } from '@review-tool/core';
 import picomatch from 'picomatch';
+import {
+  ANALYSIS_CODEC_VERSION,
+  decodeAnalysis,
+  encodeAnalysis,
+  type CachedAnalysis,
+} from './analysis-codec.js';
 
 export interface SourceFile {
   path: string;
@@ -20,8 +26,8 @@ export interface SourceFile {
 
 /** Persistent analysis results, keyed by {@link ProjectIndexer.cacheKey}. */
 export interface AnalysisCache {
-  getMany(keys: readonly string[]): Map<string, FileAnalysis>;
-  setMany(entries: Iterable<readonly [string, FileAnalysis]>): void;
+  getMany(keys: readonly string[]): Map<string, CachedAnalysis>;
+  setMany(entries: Iterable<readonly [string, CachedAnalysis]>): void;
 }
 
 export interface AnalyzedFile {
@@ -32,7 +38,7 @@ export interface AnalyzedFile {
 
 export interface AnalyzeResult {
   files: AnalyzedFile[];
-  /** Files parsed in this call (the rest came from memory or the cache). */
+  /** Files parsed in this call (the rest came from the cache). */
   parsed: number;
   skipped: { path: string; reason: string }[];
 }
@@ -69,13 +75,13 @@ export interface IndexerOptions {
 type Progress = (done: number, total: number) => void;
 
 /**
- * Indexes a revision with the configured analyzers. Analyses are cached per blob in memory
- * and in the optional persistent cache, so later runs only parse changed blobs.
+ * Indexes a revision with the configured analyzers. Analyses are cached per blob in the
+ * optional persistent cache, so later runs only parse changed blobs. Nothing is kept in memory
+ * between calls: a whole revision's analyses are large and only needed while resolving.
  */
 export class ProjectIndexer {
   private readonly languages: { analyzer: LanguageAnalyzer; matches: (path: string) => boolean }[];
   private readonly bridges: BridgeAnalyzer[];
-  private readonly memory = new Map<string, FileAnalysis>();
   private readonly maxFileBytes: number;
   private readonly concurrency: number;
   private readonly writeBatch: number;
@@ -97,13 +103,20 @@ export class ProjectIndexer {
     this.writeBatch = options.writeBatch ?? 250;
   }
 
+  /** Identifies the analyzers and their versions; results derived from analyses key on it. */
+  get fingerprint(): string {
+    return [...this.languages.map((l) => l.analyzer), ...this.bridges]
+      .map((plugin) => `${plugin.id}@${plugin.version}`)
+      .join(',');
+  }
+
   /** The language analyzer responsible for a path (first match wins). */
   analyzerFor(path: string): LanguageAnalyzer | undefined {
     return this.languages.find((l) => l.matches(path))?.analyzer;
   }
 
   static cacheKey(analyzer: LanguageAnalyzer, file: SourceFile): string {
-    return `${analyzer.id}@${analyzer.version}:${file.oid}:${file.path}`;
+    return `${analyzer.id}@${analyzer.version}/${ANALYSIS_CODEC_VERSION}:${file.oid}:${file.path}`;
   }
 
   async analyze(
@@ -123,15 +136,19 @@ export class ProjectIndexer {
       jobs.push({ file, analyzer, key: ProjectIndexer.cacheKey(analyzer, file) });
     }
 
-    const missing = jobs.filter((job) => !this.memory.has(job.key)).map((job) => job.key);
-    if (this.cache && missing.length > 0) {
-      for (const [key, analysis] of this.cache.getMany(missing)) this.memory.set(key, analysis);
+    const results = new Map<string, FileAnalysis>();
+    if (this.cache && jobs.length > 0) {
+      const cached = this.cache.getMany(jobs.map((job) => job.key));
+      for (const job of jobs) {
+        const entry = cached.get(job.key);
+        if (entry) results.set(job.key, decodeAnalysis(job.file.path, entry));
+      }
     }
-    const toParse = jobs.filter((job) => !this.memory.has(job.key));
+    const toParse = jobs.filter((job) => !results.has(job.key));
     const total = toParse.length;
     let done = 0;
     let parsed = 0;
-    let pendingWrites: [string, FileAnalysis][] = [];
+    let pendingWrites: [string, CachedAnalysis][] = [];
     const flush = () => {
       if (this.cache && pendingWrites.length > 0) this.cache.setMany(pendingWrites);
       pendingWrites = [];
@@ -150,9 +167,9 @@ export class ProjectIndexer {
         } else {
           try {
             const analysis = await analyzeWith(job.analyzer, job.file.path, content);
-            this.memory.set(job.key, analysis);
+            results.set(job.key, analysis);
             parsed++;
-            pendingWrites.push([job.key, analysis]);
+            if (this.cache) pendingWrites.push([job.key, encodeAnalysis(job.file.path, analysis)]);
             if (pendingWrites.length >= this.writeBatch) flush();
           } catch (error) {
             skipped.push({ path: job.file.path, reason: (error as Error).message });
@@ -169,7 +186,7 @@ export class ProjectIndexer {
 
     const analyzed: AnalyzedFile[] = [];
     for (const job of jobs) {
-      const analysis = this.memory.get(job.key);
+      const analysis = results.get(job.key);
       if (analysis) analyzed.push({ path: job.file.path, analyzer: job.analyzer.id, analysis });
     }
     return { files: analyzed, parsed, skipped };

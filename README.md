@@ -1,120 +1,266 @@
 # review-tool
 
 Review git changes as a call graph in a local browser UI. The CLI starts a server on
-`127.0.0.1`, resolves the comparison (PR, branch range or any commit selection) and opens
-the browser. It never touches the working tree, the index or refs.
+`127.0.0.1`, resolves the comparison (pull request, branch range or any commit selection) and
+opens the browser. It never touches the working tree, the index or refs; the only write to the
+repository is `git fetch` of missing PR commits (objects only).
 
-Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M4** (comments: pending-review
-drafts, line / range / file comments, threads with reply and resolve, finish review) on top of M3
-(review state: per-file Viewed with GitHub sync, changed-since-viewed, counter, next unreviewed), M2 (call graph:
-tree-sitter analyzers for C# and TypeScript/TSX, Swagger bridge, cached symbol index, graph canvas)
-and M1 (git layer with all comparison modes, config, server, CLI, diff panel, keybindings).
+Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M5** (polish: `init`,
+"since my last review", reload in place, pop-out windows, performance) on top of M1–M4 (git
+layer and all comparison modes, tree-sitter call graph for C# and TypeScript/TSX with a Swagger
+bridge, viewed state with GitHub sync, GitHub review comments).
 
 ## Requirements
 
 - Node.js ≥ 22, npm ≥ 10
 - git ≥ 2.40 (uses `git merge-tree --write-tree --merge-base`)
-- GitHub CLI (`gh`, logged in) for `--pr`
+- GitHub CLI (`gh`, logged in with `gh auth login`) for `--pr`: PR metadata comes from
+  `gh pr view`, the GraphQL token from `gh auth token`
 
-## Install and build
+## Install
 
 ```sh
+git clone <this repository> review-tool
+cd review-tool
 npm install
 npm run build      # tsc -b for all packages, then the Vite build of the web UI
+npm link           # optional: puts `review-tool` on your PATH (links this checkout)
 ```
 
-## Run
+Without `npm link`, run `node <checkout>/packages/cli/dist/bin.js` instead of `review-tool`.
+
+## Quick start
 
 ```sh
-# from this repository
-npx review-tool --repo <path> --pr 42
-node packages/cli/dist/bin.js --repo <path> --base main --head feature
-node packages/cli/dist/bin.js --repo <path> --commits abc123,def456   # non-contiguous selection
-node packages/cli/dist/bin.js --repo <path> --commits v1.2..v1.3
-
-# make `review-tool` available everywhere (links this checkout globally)
-npm link
+cd path/to/your/repo
+review-tool init --stdout          # look at a suggested .review-tool.yml
+review-tool init                   # write it (then review and commit it)
+review-tool --pr 42              # review a GitHub pull request
+review-tool --pr 42 --since-last-review
+review-tool --base main --head feature
+review-tool --commits abc123,def456
 ```
 
-Options: `--repo` (default: cwd), `--pr`, `--base`/`--head` (three-dot; add `--two-dot`
-for a direct diff), `--commits`, `--config <file>` (use a local config instead of
-`.review-tool.yml` at the base revision), `--remote` (default `origin`, used to fetch missing PR
-refs), `--no-github-sync` (PR mode: keep viewed state local), `--read-only-github` (PR mode: read
-threads, never write anything to GitHub; viewed state stays local), `--port` (default: random free port), `--no-open`, `--verbose`. Press `?` in the UI for
-all keybindings.
+The browser opens on the review UI; press `?` there for all keys. Stop the server with `Ctrl+C`.
+
+## Commands and options
+
+```
+review-tool [--repo <path>] --pr <number> [--since-last-review]
+review-tool [--repo <path>] --base <ref> [--head <ref>] [--two-dot]
+review-tool [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b> | <a>...<b>
+review-tool init [--repo <path>] [--stdout] [--force]
+```
+
+| Option                | Meaning                                                                                                                                                        |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--repo <path>`       | Repository to review (default: current directory).                                                                                                             |
+| `--pr <number>`       | GitHub pull request; `#123` works too. Missing commits are fetched from `--remote` (`refs/pull/<n>/head`, the base branch).                                    |
+| `--since-last-review` | PR mode: start with the commits since your last submitted review (see below). The terminal prints which commits were chosen and why.                           |
+| `--base <ref>`        | Base of the comparison; three-dot (merge-base) semantics like GitHub.                                                                                          |
+| `--head <ref>`        | Head of the comparison (default `HEAD`).                                                                                                                       |
+| `--two-dot`           | Diff `--base` and `--head` directly instead of from their merge base.                                                                                          |
+| `--commits <list>`    | Comma-separated commits (non-contiguous selections are combined), or a range `a..b` / `a...b`.                                                                 |
+| `--config <file>`     | Use this config instead of `.review-tool.yml` at the base revision.                                                                                            |
+| `--remote <name>`     | Remote to fetch missing PR commits from (default `origin`).                                                                                                    |
+| `--port <number>`     | Port to listen on (default: a random free port).                                                                                                               |
+| `--no-github-sync`    | PR mode: keep viewed state local instead of syncing it with GitHub's "Viewed" checkboxes.                                                                      |
+| `--read-only-github`  | PR mode: only read from GitHub. Viewed state stays local; commenting, resolving and submitting are disabled. Reading threads and your last review still works. |
+| `--no-open`           | Do not open the browser.                                                                                                                                       |
+| `--verbose`           | Log HTTP requests.                                                                                                                                             |
+| `-h`, `--help`        | Help. `-v`, `--version` prints the version.                                                                                                                    |
+
+### `review-tool init`
+
+Inspects the repository's `HEAD` (read from git's object database, so uncommitted files are
+ignored) and suggests a `.review-tool.yml` with short comments: generated and test patterns that
+the built-in defaults miss, entry points (route pages, endpoint and controller files), layers in
+call order (page → endpoint → use case → service → store), OpenAPI client bridges and the
+defaults for `collapseThreshold` / `contextDepth`. Only patterns that match files are suggested,
+each with its file count.
+
+| Option     | Meaning                                                  |
+| ---------- | -------------------------------------------------------- |
+| `--stdout` | Print the suggestion instead of writing the file.        |
+| `--force`  | Overwrite an existing `.review-tool.yml` (else: exit 1). |
+| `--repo`   | Repository to inspect; the file is written at its root.  |
+
+Review the result and commit it: comparisons read the config from their **base** revision, so a
+change under review cannot alter how it is presented.
+
+## Using the UI
+
+The top bar shows the comparison (click it or press `p` for the commit picker), the review
+counter, "Next unreviewed", the GitHub sync state, "Finish review" (PR mode) and the theme
+toggle. Left: the call graph (or the plain file list, `g`). Right: the diff of the selected file
+with its callers / callees. The bottom bar always shows the keys that work right now.
 
 ### Call graph
 
-The left pane shows changed files as cards, laid out left to right by call depth: entry points
-(pages, endpoints without callers) first, callees further right, configured `layers` as column
-bands. Edges run from the calling symbol's row to the callee's row; solid = exact, dashed =
-likely / guess, purple = cross-language bridge (generated OpenAPI client → server endpoint).
-Unchanged files on short call paths between changed files are shown dashed; chains longer than
-`collapseThreshold` collapse into one "⋯ N files" card. Tests, unconnected generated files and
-files without connections sit in framed groups below the flow. Hover an edge or a symbol to
-highlight its whole chain; `←`/`→` follow callers/callees, `g` switches to the plain file list.
+Changed files are cards, laid out left to right by call depth: entry points (pages, endpoints
+without callers) first, callees further right, configured `layers` as column bands. Edges run
+from the calling symbol's row to the callee's row; solid = exact, dashed = likely / guess,
+purple = cross-language bridge (generated OpenAPI client → server endpoint). Unchanged files on
+short call paths between changed files are shown dashed; chains longer than `collapseThreshold`
+collapse into one "⋯ N files" card. Tests, unconnected generated files and files without
+connections sit in framed groups below the flow. Hover an edge or a symbol to highlight its whole
+chain; `←` / `→` follow callers / callees.
 
 The whole head revision is indexed (plus the base side of changed files), read straight from the
-object database. Analyses are cached per blob in `~/.review-tool/cache/analysis.sqlite`
-(`$REVIEW_TOOL_HOME` overrides `~/.review-tool`), so later runs only parse changed blobs.
-Resolution is name based (tree-sitter, no compiler): imports and tsconfig `paths`; C# usings,
-namespaces, receiver types of parameters / fields / locals, extension methods, base types,
-`class X : IFoo` and `AddScoped<IFoo, Foo>()`-style registrations; minimal-API `Map*` routes
-including statically known `Map*Group` prefixes.
+object database. Resolution is name based (tree-sitter, no compiler): imports and tsconfig
+`paths`; C# usings, namespaces, receiver types of parameters / fields / locals, extension
+methods, base types, `class X : IFoo` and `AddScoped<IFoo, Foo>()`-style registrations;
+minimal-API `Map*` routes including statically known `Map*Group` prefixes.
+
+### Commit picker and "since my last review"
+
+Click a commit, shift-click (or `Shift+↑/↓`) for a range, ctrl-click (or `Space`) for a
+non-contiguous selection; `Enter` applies, `a` selects everything. Merge commits that bring the
+base branch in are hidden unless "Show base merges" is ticked.
+
+**Since my last review** (button or `l`, PR mode) asks GitHub for your most recent submitted
+review of the PR (comment, approval, change request, also dismissed ones) and selects the commits
+after the commit it was made on. Press `Enter` to show them. Cases:
+
+- No submitted review: nothing is selected and the picker says so.
+- No new commits since: the picker says so.
+- The reviewed commit is no longer on the branch (force-push / rebase): it is fetched if needed,
+  and the current commits whose changes it did not contain (compared by `git patch-id`) are
+  selected; when it cannot be fetched, the commits committed after the review are selected. The
+  picker explains which fallback was used.
+
+`--since-last-review` does the same at startup.
 
 ### Review state
 
 Tick a file as viewed with `v`, the checkbox in the detail panel, on its card or in the file
-list. Viewed cards shrink to a dimmed title line and keep their edges; `n` (or "Next unreviewed")
-jumps to the next file that still needs review: graph cards in call order (columns left to right,
-top to bottom), then the side groups. Changed symbols can be ticked individually inside a card as
-an aid; only the file tick counts.
+list. Viewed cards shrink to a dimmed title line and keep their edges; `n` jumps to the next file
+that still needs review (graph cards in call order, then the side groups).
 
-- **Counter** `reviewed N / M` counts sources and tests. Generated files are counted separately
-  (`generated g / G`) and skipped by `n`; their group offers "mark all viewed".
-- **Changed since viewed**: every tick records the file's diff hash (which ignores line
-  numbers). When the diff differs later, the file is unreviewed again with a "changed" badge.
-- **PR mode** syncs with GitHub's own "Viewed" checkbox (GraphQL, token from `gh auth token`):
-  state is fetched on open and with `r` / the GitHub button; ticks apply at once and are written in
-  the background (coalesced per file, retried on network/5xx errors). A write that fails for good
-  is rolled back with an error banner. GitHub's `DISMISSED` (changed by a push) shows as changed
-  since viewed. GitHub is authoritative for the full PR, but a locally recorded hash that no
-  longer matches also flags the file. `--no-github-sync` keeps everything local.
+- **Counter** `reviewed N / M` counts sources and tests; generated files are counted separately
+  and skipped by `n`; their group offers "mark all viewed".
+- **Changed since viewed**: every tick records the file's diff hash (which ignores line numbers).
+  When the diff differs later, the file is unreviewed again with a "changed" badge.
+- **PR mode** syncs with GitHub's "Viewed" checkbox: fetched on open and with `r`, ticks written
+  in the background (coalesced, retried on network / 5xx errors, rolled back with an error banner
+  when they fail for good). GitHub's `DISMISSED` (changed by a push) shows as changed since
+  viewed. `--no-github-sync` or `--read-only-github` keep everything local.
 - **Commit subsets**: a tick made while viewing some commits counts for the full PR only if the
-  file's diff in the subset equals its full-PR diff (the subset holds every change to the file);
-  otherwise it is stored for that subset only.
-- **Storage**: `~/.review-tool/state.sqlite`, per repository and review scope (PR number, or the
-  comparison as written, e.g. `main...feature`, so ticks survive new pushes).
+  file's diff in the subset equals its full-PR diff; otherwise it is stored for that subset only.
 
 ### Comments (PR mode)
 
-- **Drafts**: new comments go into your GitHub _pending review_ (visible only to you on
-  github.com until submitted). It is created on the first comment, anchored to the PR head the
-  session reviews; an existing pending review of yours is reused (GitHub allows one per PR).
-- **Where**: click a line (shift-click or select text for a range) and press `c`, or use the `+`
-  next to a diff line. Lines inside the PR diff take review comments on either side (LEFT = base,
-  RIGHT = head); a range must stay within one hunk. Without a selected line, `c` comments on the
-  whole file. Lines outside the diff (expanded context, unchanged files from the graph, commit
-  subsets) get a **top-level PR comment with a permalink** to the code at that commit; it is
-  published immediately and asks for confirmation first.
-- **Threads** are fetched on open, with `r`, and every 60 s, and shown inline at their line
-  (all commits selected) or listed above the diff; outdated threads have their own section.
-  Reply (added to the pending review), resolve / unresolve, edit or delete your drafts. Cards
-  and file rows show open threads and your draft count.
-- **Finish review** (`f` or the top-bar button): summary (Markdown with GitHub-rendered
-  preview), Comment / Approve / Request changes; works without inline comments too. GitHub's
-  errors (e.g. approving your own PR) are shown as is.
-- Text being typed is kept in `localStorage` per PR until it is sent, so a reload does not lose
-  it. `Ctrl+Enter` saves, `Esc` leaves the editor.
+- New comments go into your GitHub **pending review** (visible only to you until submitted). It is
+  created on the first comment, anchored to the PR head the session shows; an existing pending
+  review of yours is reused.
+- Click a line (shift-click or select text for a range) and press `c`, or use the `+` next to a
+  diff line. Without a selected line, `c` comments on the whole file. Lines outside the PR diff
+  (expanded context, unchanged files, commit subsets) get a top-level PR comment with a permalink;
+  it is published immediately and asks for confirmation first.
+- Threads are fetched on open, with `r` and every 60 s, shown inline at their line (all commits
+  selected) or listed above the diff; outdated threads have their own section. Reply, resolve /
+  unresolve, edit or delete drafts.
+- **Finish review** (`f`): summary with GitHub-rendered preview, Comment / Approve / Request
+  changes. GitHub's errors are shown as is.
+- Text being typed is kept in `localStorage` per PR until sent. `Ctrl+Enter` saves, `Esc` leaves.
 
-### Comparison modes
+### New commits: reload in place
 
-| Mode                        | How it is computed                                                                                                                                                                               |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--pr`, `--base/--head`     | `merge-base(base, head)..head`, like GitHub. PR refs are fetched (`refs/pull/N/head`) when missing locally.                                                                                      |
-| contiguous commits          | `parent(first)..last`                                                                                                                                                                            |
-| non-contiguous commits      | Commits are cherry-picked in topological order onto `parent(first)` with `git merge-tree` (object database only). On conflict the result falls back to one change set per commit plus a warning. |
-| merge commits from the base | Listed but hidden by default in the commit picker.                                                                                                                                               |
+When the PR gets new commits on GitHub, a banner offers **Reload** (also `R` at any time, in any
+mode). Reloading resolves the comparison again (fetching the new PR head), recomputes the file
+list and graph — only new blobs are parsed, the rest comes from the cache — and re-evaluates
+viewed state, so files changed since you viewed them are flagged. The selected file, a selected
+commit subset (while all its commits still exist), the graph's zoom and position, expanded
+cards and comment drafts stay. New comments are anchored to the new head.
+
+### Pop-out windows
+
+"Pop out" in the graph toolbar or the diff header (or `o` for the focused pane) opens that pane in
+its own browser window, e.g. the graph on a second screen. All windows stay in sync: selection
+and graph navigation through a `BroadcastChannel`, viewed state and comments through the server
+push. The main window shows the remaining pane full width with a "Dock" bar; closing the pop-out
+(or "Dock" / `o` in it) docks the pane back. Allow pop-ups for `127.0.0.1` if the browser blocks
+the window.
+
+### Keybindings
+
+| Key                | Where      | Action                                                      |
+| ------------------ | ---------- | ----------------------------------------------------------- |
+| `j` / `k`          | everywhere | Next / previous change in the diff                          |
+| `J` / `K`          | everywhere | Next / previous file                                        |
+| `Tab`              | everywhere | Switch focus between overview and diff                      |
+| `n`                | everywhere | Next file that needs review                                 |
+| `v`                | everywhere | Toggle Viewed of the current file                           |
+| `c`                | everywhere | Comment on the selected lines, or on the file               |
+| `f`                | PR mode    | Finish review                                               |
+| `r`                | everywhere | Refetch GitHub viewed state and threads                     |
+| `R`                | everywhere | Reload the comparison in place (new commits)                |
+| `o`                | everywhere | Pop the focused pane out into its own window / dock it back |
+| `p`                | everywhere | Commit picker                                               |
+| `s` / `w`          | everywhere | Split / unified diff; line wrapping                         |
+| `t`                | everywhere | Light / dark theme                                          |
+| `?`                | everywhere | Help with all keys                                          |
+| `←` / `→`          | overview   | Follow the first caller / callee (pans the graph)           |
+| `↑` / `↓`          | overview   | Previous / next file                                        |
+| `g`                | overview   | Toggle call graph and file list                             |
+| `Enter`            | overview   | Focus the diff of the selected file                         |
+| `↑` / `↓`          | picker     | Move the cursor; with `Shift` extend the range              |
+| `Space`            | picker     | Toggle the commit under the cursor (non-contiguous)         |
+| `a`                | picker     | All commits                                                 |
+| `l`                | picker     | Select the commits since your last review (PR mode)         |
+| `Enter` / `Esc`    | picker     | Apply / close                                               |
+| `Ctrl+Enter`/`Esc` | editor     | Save / leave (text kept as a local draft)                   |
+
+## Configuration: `.review-tool.yml`
+
+Read from the comparison's **base** revision (or `--config <file>`). All keys are optional; an
+invalid file falls back to the defaults with a warning banner. `review-tool init` writes a
+starting point.
+
+```yaml
+generated: ['apps/shop-web/generated/**', '**/*.module.scss.d.ts']
+tests: ['**/*.test.tsx', '**/*Tests.cs']
+entryPoints: ['apps/shop-web/app/routes/**/page.tsx', '**/Endpoints/*Endpoints.cs']
+layers:
+  - { name: page, match: 'apps/shop-web/app/routes/**' }
+  - { name: endpoint, match: ['**/Endpoints/**', '**/Controllers/**'] }
+  - { name: usecase, match: '**/UseCases/**' }
+  - { name: service, match: '**/Services/**' }
+  - { name: store, match: ['**/*Store.cs', '**/*Repository.cs'] }
+bridges:
+  - { kind: swagger, client: 'apps/shop-web/generated/api/*.ts' }
+collapseThreshold: 3
+contextDepth: 6
+```
+
+| Key                  | Default | Meaning                                                                                                                                                 |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useDefaultPatterns` | `true`  | Merge the built-in generated / test patterns (`generated/` dirs, `*.g.cs`, lock files, `<auto-generated>` headers, `*.test.*`, `*Tests.cs`, `test/` …). |
+| `generated`          | `[]`    | Globs of generated files: greyed, outside the flow unless they connect flow files, bulk-markable, skipped by `n`.                                       |
+| `tests`              | `[]`    | Globs of tests: grouped below the flow, linked to the file they test.                                                                                   |
+| `entryPoints`        | `[]`    | Globs of files that start the flow (leftmost column) even when something calls them.                                                                    |
+| `layers`             | `[]`    | `{ name, match }` (glob or list) in column order; a file takes the first matching layer.                                                                |
+| `bridges`            | `[]`    | Cross-language plugins: `{ kind: swagger, client: <glob or list> }` links openapi-typescript clients (`export interface paths`) to server endpoints.    |
+| `collapseThreshold`  | `3`     | Chains of more unchanged intermediate files collapse into one card.                                                                                     |
+| `contextDepth`       | `6`     | Most unchanged files on a call path between two changed files for it to be shown (0–20).                                                                |
+
+Globs are repo-relative with forward slashes; patterns without `/` match at any depth.
+
+## Files, caches and performance
+
+- `~/.review-tool/cache/analysis.sqlite`: per-blob analysis cache (compact form) and a graph cache
+  keyed by both revisions, config, file categories and analyzer versions. Entries unused for 30
+  days are dropped. Deleting the file is always safe.
+- `~/.review-tool/state.sqlite`: local review state (viewed ticks), per repository and review
+  scope (PR number or the comparison as written, so ticks survive new pushes).
+- `$REVIEW_TOOL_HOME` replaces `~/.review-tool`.
+
+Indexing, resolution and graph building run in a worker thread (with parser threads below it),
+so the server stays responsive; the worker exits after 15 s idle and returns its memory. Graphs
+are sent in a compact form (paths and symbols as tables) and compressed (Brotli / gzip).
+Measured on a 14.7k-file C#/TypeScript repository (PR with 117 files): cold cache ≈ 10.5 s to
+the graph, warm analysis cache ≈ 5.7 s, same comparison again ≈ 1.7 s (mostly `gh`); graph
+response ≈ 0.6 MB (≈ 70 KB on the wire); server heap ≈ 30 MB.
 
 ## Develop
 
@@ -126,24 +272,27 @@ npm run lint
 npm run format
 ```
 
+Tests run against the TypeScript sources: graph building then runs on the test thread and
+parsing inline; the worker threads are only used from the built packages.
+
 ## Architecture
 
-npm workspaces, ESM, strict TypeScript with project references.
+npm workspaces, ESM, strict TypeScript with project references. Dependencies point towards
+`core`; `server` composes; `web` talks to `server` only through the typed `protocol` in `core`.
 
-| Package                  | Responsibility                                                                                                                                                                                                                                                                     |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@review-tool/core`      | Domain model (comparison, change sets, file diffs, commits, symbols, edges, graph, review state), analyzer plugin contract, graph building (hunks → symbols, context paths, collapse, groups, columns), and `protocol` (typed HTTP/WS API shared by server and web). Pure, no I/O. |
-| `@review-tool/store`     | SQLite (`node:sqlite`) with per-feature schema modules: a namespaced, compressed key/value cache table and the review-state tables (viewed marks, symbol ticks).                                                                                                                   |
-| `@review-tool/analyzers` | tree-sitter host (`web-tree-sitter`, worker threads), C# and TypeScript/TSX plugins, Swagger bridge, and the project indexer with blob-keyed caching.                                                                                                                              |
-| `@review-tool/git`       | git CLI wrapper (no shell, arg arrays), long-lived `cat-file --batch` reader, unified-diff parser, diff hashes, commit listing, all comparison modes.                                                                                                                              |
-| `@review-tool/config`    | `.review-tool.yml` zod schema and defaults, loading from the base revision, glob matching, generated/test classification.                                                                                                                                                          |
-| `@review-tool/github`    | GitHub access: PR metadata via `gh`, GraphQL client (token from `gh auth token`), viewed-state client behind `ViewedStateClient`, threads / pending review / submit behind `ReviewCommentsClient` (plus a read-only wrapper).                                                      |
-| `@review-tool/server`    | Fastify app: session = repo + comparison, REST endpoints, WebSocket push, static UI.                                                                                                                                                                                               |
-| `@review-tool/web`       | React + Vite UI: top bar with commit picker, call-graph canvas (React Flow, ELK layout in a worker) or file list, diff panel with calls / called-by, keymap registry with hint bar and help.                                                                                       |
-| `@review-tool/cli`       | `review-tool` binary.                                                                                                                                                                                                                                                              |
+| Package                  | Responsibility                                                                                                                                                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@review-tool/core`      | Domain model (comparison, change sets, file diffs, commits, symbols, edges, graph, review state, comments), analyzer plugin contract, graph building, and `protocol`: the HTTP/WS API including the compact graph wire form. Pure, no I/O. |
+| `@review-tool/store`     | SQLite (`node:sqlite`) with per-feature schema modules: a namespaced, compressed key/value cache and the review-state tables.                                                                                                              |
+| `@review-tool/analyzers` | tree-sitter host (`web-tree-sitter`, parser worker threads), C# and TypeScript/TSX plugins, Swagger bridge, project indexer with a compact blob-keyed analysis cache.                                                                      |
+| `@review-tool/git`       | git CLI wrapper (no shell, argument arrays), long-lived `cat-file --batch` reader, diff parser, diff hashes, commit listing, patch ids, all comparison modes.                                                                              |
+| `@review-tool/config`    | `.review-tool.yml` zod schema and defaults, loading from the base revision, glob matching, classification, and the `init` suggestion.                                                                                                      |
+| `@review-tool/github`    | PR metadata via `gh`, GraphQL client (token from `gh auth token`), viewed-state client, threads / pending review / submit / last submitted review, read-only wrapper.                                                                      |
+| `@review-tool/server`    | Fastify app: session = repo + comparison (reload, since-last-review), REST + WebSocket push, compression, static UI; graph service running the graph builder in a worker thread with a result cache.                                       |
+| `@review-tool/web`       | React + Vite UI: top bar and commit picker, call graph (React Flow, ELK layout in a worker) or file list, diff panel, comments, keymap registry with hint bar, pop-out windows synced over `BroadcastChannel`.                             |
+| `@review-tool/cli`       | `review-tool` binary and `init`.                                                                                                                                                                                                           |
 
-### Config
-
-`.review-tool.yml` is read from the comparison's base revision. All keys are optional; see
-`packages/config/src/schema.ts` and the example in the design doc. Built-in generated/test
-patterns are merged with configured ones unless `useDefaultPatterns: false`.
+Analyzers are plugins (`LanguageAnalyzer`, `BridgeAnalyzer` in `core/src/analyzer`) with plain
+JSON inputs and outputs, so an out-of-process analyzer (e.g. Roslyn over stdio) can implement the
+same contract. Bump an analyzer's `version` when its output changes; bump `GRAPH_FORMAT` in
+`server/src/graph-service.ts` when graph building or its wire form changes, so caches refresh.

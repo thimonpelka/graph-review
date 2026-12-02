@@ -1,4 +1,4 @@
-import type { Edge as SymbolEdge } from '@review-tool/core';
+import type { GraphEdge as SymbolEdge } from '@review-tool/core';
 import {
   Background,
   Controls,
@@ -46,6 +46,8 @@ export interface GraphFocus extends GraphSelection {
 
 export interface GraphCanvasProps {
   model: GraphModel;
+  /** The view fits the whole graph when this changes, not on every new model (reloads). */
+  fitKey: string;
   selection: GraphSelection | null;
   focus: GraphFocus | null;
   theme: 'light' | 'dark';
@@ -75,7 +77,18 @@ interface Laid {
 }
 
 export function GraphCanvas(props: GraphCanvasProps) {
-  const { model, selection, focus, theme, reviewed, review, onOrder, onSelect, onNavigate } = props;
+  const {
+    model,
+    fitKey,
+    selection,
+    focus,
+    theme,
+    reviewed,
+    review,
+    onOrder,
+    onSelect,
+    onNavigate,
+  } = props;
   const [expandedChains, setExpandedChains] = useState<ReadonlySet<string>>(new Set());
   const [expandedFiles, setExpandedFiles] = useState<ReadonlySet<string>>(new Set());
   const [laid, setLaid] = useState<Laid | null>(null);
@@ -83,7 +96,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const containerRef = useRef<HTMLDivElement>(null);
   const flow = useReactFlow<FlowNode>();
-  const fitted = useRef<GraphModel | null>(null);
+  const fitted = useRef<string | null>(null);
   const handledFocus = useRef<number>(-1);
 
   const state = useMemo(
@@ -232,11 +245,14 @@ export function GraphCanvas(props: GraphCanvasProps) {
   }, [focus, laid, model, state, flow]);
 
   useEffect(() => {
-    if (!laid || fitted.current === model || nodes.length === 0) return;
-    fitted.current = model;
+    if (!laid || nodes.length === 0) return;
+    // A reloaded graph keeps the viewport unless none of its cards would be visible.
+    if (fitted.current === fitKey && anyCardVisible(laid, flow.getViewport(), containerRef.current))
+      return;
+    fitted.current = fitKey;
     const frame = requestAnimationFrame(() => void flow.fitView({ padding: 0.06, maxZoom: 1 }));
     return () => cancelAnimationFrame(frame);
-  }, [laid, model, nodes.length, flow]);
+  }, [laid, fitKey, nodes.length, flow]);
 
   const order = useMemo(() => (laid ? visualOrder(laid) : []), [laid]);
   useEffect(() => {
@@ -378,4 +394,28 @@ function visualOrder({ view, layout }: Laid): string[] {
         (a.grouped ? a.at.y - b.at.y || a.at.x - b.at.x : a.at.x - b.at.x || a.at.y - b.at.y),
     )
     .map((c) => c.id);
+}
+
+/** Whether a flow card or group frame intersects the visible part of the canvas. */
+function anyCardVisible(
+  { view, layout }: Laid,
+  viewport: { x: number; y: number; zoom: number },
+  container: HTMLElement | null,
+): boolean {
+  if (!container) return false;
+  const left = -viewport.x / viewport.zoom;
+  const top = -viewport.y / viewport.zoom;
+  const right = left + container.clientWidth / viewport.zoom;
+  const bottom = top + container.clientHeight / viewport.zoom;
+  const boxes = [
+    ...layout.frames,
+    ...view.cards.flatMap((card) => {
+      const position = layout.parents.has(card.id) ? undefined : layout.positions.get(card.id);
+      return position ? [{ ...position, width: card.width, height: card.height }] : [];
+    }),
+  ];
+  return boxes.some(
+    (box) =>
+      box.x < right && box.x + box.width > left && box.y < bottom && box.y + box.height > top,
+  );
 }

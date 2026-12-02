@@ -1,7 +1,12 @@
 import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
-import type { GraphPhase, GraphResponse } from '@review-tool/core';
+import {
+  decodeGraph,
+  type GraphPhase,
+  type GraphResponse,
+  type ReviewGraph,
+} from '@review-tool/core';
 import { GitRepository } from '@review-tool/git';
-import { createApp, ReviewSession } from '@review-tool/server';
+import { createApp, LocalGraphService, ReviewSession } from '@review-tool/server';
 import { REVIEW_SCHEMA, Store } from '@review-tool/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createGraphFixture, type GraphFixture } from '../../../test-utils/graph-fixture.js';
@@ -22,11 +27,14 @@ describe('graph API on the fixture repository', () => {
   let repo: GitRepository;
   let store: Store;
   let first: GraphResponse;
+  let graph: ReviewGraph;
   let phases: GraphPhase[];
 
-  const requestGraph = async () => {
+  /** Analyses are cached in `store`; graphs in `graphStore` when given. */
+  const requestGraph = async (graphStore: Store | null = store) => {
     const host = createAnalysisHost({ threads: 0 });
     const indexer = new ProjectIndexer(createDefaultAnalyzers(host), store.cache('analysis'));
+    const graphs = new LocalGraphService(repo, indexer, graphStore?.cache('graph') ?? null);
     const session = await ReviewSession.create(
       repo,
       { kind: 'refs', base: 'main', head: 'feature', mode: 'three-dot' },
@@ -34,7 +42,7 @@ describe('graph API on the fixture repository', () => {
         version: 'test',
         remote: 'origin',
         maxBlobBytes: 1 << 20,
-        indexer,
+        graphs,
         reviewStore: Store.open(':memory:', [REVIEW_SCHEMA]),
         viewedClient: null,
         commentsClient: null,
@@ -60,6 +68,7 @@ describe('graph API on the fixture repository', () => {
     repo = await GitRepository.open(fixture.repo.root);
     store = Store.open(':memory:');
     ({ graph: first, phases } = await requestGraph());
+    graph = decodeGraph(first.graph);
   });
 
   afterAll(async () => {
@@ -69,7 +78,7 @@ describe('graph API on the fixture repository', () => {
   });
 
   it('lays out the changed stack left to right with layer bands and side groups', () => {
-    const nodes = first.graph.nodes.map((node) =>
+    const nodes = graph.nodes.map((node) =>
       node.kind === 'collapsed'
         ? [node.id, 'flow', node.column, node.paths.join(' ')]
         : [
@@ -99,7 +108,7 @@ describe('graph API on the fixture repository', () => {
       ['web/generated/version.ts', 'generated', null, ''],
       ['docs/notes.md', 'unconnected', null, ''],
     ]);
-    const byId = new Map(first.graph.nodes.map((n) => [n.id, n]));
+    const byId = new Map(graph.nodes.map((n) => [n.id, n]));
     expect(byId.get(CLIENT)).toMatchObject({ category: 'generated', changed: true, layer: null });
     expect(byId.get(CHAIN[1]!)).toMatchObject({ changed: false, status: null, preview: [] });
     expect(byId.get(STORE)).toMatchObject({
@@ -111,7 +120,7 @@ describe('graph API on the fixture repository', () => {
   });
 
   it('connects the chain from call sites to callees with confidences', () => {
-    const crossFile = first.graph.edges
+    const crossFile = graph.edges
       .filter((e) => e.from.path !== e.to.path)
       .map((e) => `${e.from.symbolId} -> ${e.to.symbolId} ${e.kind}/${e.confidence}`);
     const ns = 'Shop.Api';
@@ -141,7 +150,7 @@ describe('graph API on the fixture repository', () => {
       `${HOOK}#useSubmitOrder -> ${CHAIN[0]}#formatOrderId call/exact`,
     ]);
     const endpoint = `${ENDPOINTS}#${ns}.Endpoints.OrderEndpoints.Map/POST api/orders/{id}/submit`;
-    expect(first.graph.edges.find((e) => e.from.symbolId === endpoint)).toMatchObject({
+    expect(graph.edges.find((e) => e.from.symbolId === endpoint)).toMatchObject({
       kind: 'call',
       confidence: 'exact',
       to: { symbolId: `${ENDPOINTS}#${ns}.Endpoints.OrderEndpoints.HandleSubmitAsync` },
@@ -150,7 +159,7 @@ describe('graph API on the fixture repository', () => {
   });
 
   it('maps hunks to added, modified and deleted symbols', () => {
-    const { changes, symbols } = first.graph;
+    const { changes, symbols } = graph;
     expect(changes[`${STORE}#Shop.Api.Stores.OrderStore.LegacyLoadAsync`]).toEqual({
       status: 'deleted',
       additions: 0,
@@ -166,7 +175,6 @@ describe('graph API on the fixture repository', () => {
     expect(changes[`${CLIENT}#paths.GET /api/orders`]).toBeUndefined();
     expect(symbols[`${CLIENT}#paths.POST /api/orders/{id}/submit`]).toMatchObject({
       kind: 'endpoint',
-      http: { method: 'POST', route: '/api/orders/{id}/submit' },
       parentId: `${CLIENT}#paths`,
     });
   });
@@ -175,9 +183,16 @@ describe('graph API on the fixture repository', () => {
     expect(phases[0]).toBe('listing');
     expect(phases).toContain('parsing');
     expect(phases.at(-1)).toBe('building');
+    expect(first.stats).toMatchObject({ cached: false });
     expect(first.stats.parsedFiles).toBeGreaterThan(0);
-    const second = await requestGraph();
-    expect(second.graph.stats.parsedFiles).toBe(0);
-    expect(second.graph.graph).toEqual(first.graph);
+    const recomputed = await requestGraph(null);
+    expect(recomputed.graph.stats).toMatchObject({ parsedFiles: 0, cached: false });
+    expect(recomputed.graph.graph).toEqual(first.graph);
+  });
+
+  it('answers an identical request from the graph cache', async () => {
+    const cached = await requestGraph();
+    expect(cached.phases).toEqual([]);
+    expect(cached.graph).toEqual({ ...first, stats: { ...first.stats, cached: true } });
   });
 });

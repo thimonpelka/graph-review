@@ -61,6 +61,20 @@ export const ACTIONS = [
     description: "Refetch GitHub's viewed state and the review threads (PR mode)",
   },
   {
+    id: 'review.reload',
+    keys: ['R'],
+    label: 'reload',
+    description:
+      'Reload the comparison in place (e.g. new commits pushed to the PR): fetches, recomputes the diff and graph, re-checks viewed files; selection and drafts stay',
+  },
+  {
+    id: 'window.popOut',
+    keys: ['o'],
+    label: 'pop out',
+    description:
+      'Open the focused pane (graph or diff) in its own window, or dock a pop-out back into the main window',
+  },
+  {
     id: 'comment.add',
     keys: ['c'],
     label: 'comment',
@@ -184,6 +198,14 @@ export const ACTIONS = [
     keys: ['a'],
     label: 'all commits',
     description: 'Select the whole comparison',
+    contexts: ['picker'],
+    hint: true,
+  },
+  {
+    id: 'picker.sinceLastReview',
+    keys: ['l'],
+    label: 'since last review',
+    description: 'Select the commits since your last submitted review (PR mode)',
     contexts: ['picker'],
     hint: true,
   },

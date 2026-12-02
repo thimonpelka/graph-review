@@ -9,11 +9,19 @@ import type {
   PullRequestInfo,
 } from '../model/comparison.js';
 import type { FileCategory, FileDiff, FileDiffSummary } from '../model/diff.js';
-import type { Graph } from '../model/graph.js';
+import type { WireGraph } from './graph-wire.js';
 import type { FileReviewStatus } from '../review/index.js';
 import type { LineAnchor, RepositoryRef, ReviewThread, ReviewVerdict } from '../comments/index.js';
 
 export type { FileCategory, FileReviewStatus };
+export {
+  decodeGraph,
+  encodeGraph,
+  type GraphEdge,
+  type GraphSymbol,
+  type ReviewGraph,
+  type WireGraph,
+} from './graph-wire.js';
 
 export interface RepoInfo {
   /** Absolute path of the working tree root. */
@@ -86,6 +94,26 @@ export type SelectComparisonRequest =
   /** Replace the scope with a new comparison. */
   | { kind: 'spec'; spec: ComparisonSpec };
 
+/** How the commits since the last review were found. */
+export type SinceReviewBasis =
+  /** The reviewed commit is still on the branch: every commit after it. */
+  | 'ancestry'
+  /** The branch was rewritten: commits whose changes the reviewed version lacks (patch id). */
+  | 'patch-id'
+  /** The branch was rewritten and the reviewed commit is unavailable: commits made later. */
+  | 'date';
+
+/** The viewer's last submitted review of the PR and the scope commits added since. */
+export interface LastReviewResponse {
+  /** Null when the viewer has not submitted a review of the PR. */
+  review: { commitSha: string; submittedAt: string } | null;
+  /** Scope commits to review, oldest first; empty when there is nothing new or no review. */
+  commits: string[];
+  basis: SinceReviewBasis | null;
+  /** Explains the selection to the user, including any fallback. */
+  message: string;
+}
+
 export interface FileEntry extends FileDiffSummary {
   category: FileCategory;
 }
@@ -151,14 +179,18 @@ export interface GraphStats {
   symbols: number;
   /** Resolved edges in the whole index, before pruning to the graph. */
   resolvedEdges: number;
+  /** Time spent computing the graph; for a cached graph, the original computation. */
   durationMs: number;
+  /** The graph was read from the graph cache instead of being computed. */
+  cached: boolean;
 }
 
 export interface GraphResponse {
   changeSetId: string;
   baseRev: string;
   headRev: string;
-  graph: Graph;
+  /** Compact form; {@link decodeGraph} turns it into a {@link ReviewGraph}. */
+  graph: WireGraph;
   stats: GraphStats;
   /** Non-fatal problems, e.g. files skipped because they are too large. */
   warnings: string[];
@@ -317,6 +349,13 @@ export interface ApiEndpoints {
     body: SelectComparisonRequest;
     response: SessionInfo;
   };
+  /**
+   * Resolves the scope again (fetching a PR's new head), keeps a commit subset when its commits
+   * still exist, and recomputes files, graph and review state.
+   */
+  'POST /api/reload': { query: undefined; body: undefined; response: SessionInfo };
+  /** PR mode: the commits since the viewer's last submitted review (reads GitHub). */
+  'GET /api/last-review': { query: undefined; body: undefined; response: LastReviewResponse };
   'GET /api/files': { query: undefined; body: undefined; response: FileListResponse };
   'GET /api/files/diff': { query: FileDiffQuery; body: undefined; response: FileDiffResponse };
   'GET /api/blob': { query: BlobQuery; body: undefined; response: BlobResponse };

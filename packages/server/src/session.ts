@@ -15,6 +15,7 @@ import type {
   FileListResponse,
   GraphProgress,
   GraphResponse,
+  LastReviewResponse,
   PublishedResponse,
   PullRequestCommentRequest,
   PullRequestInfo,
@@ -29,7 +30,6 @@ import type {
   SubmitReviewRequest,
 } from '@review-tool/core';
 import { reviewScopeKey, summarizeFileDiff } from '@review-tool/core';
-import type { ProjectIndexer } from '@review-tool/analyzers';
 import {
   FileClassifier,
   loadConfigAtRevision,
@@ -52,9 +52,10 @@ import {
 import { ReviewStateTable, type Store } from '@review-tool/store';
 import { CommentsTracker } from './comments.js';
 import { BadRequestError, NotFoundError } from './errors.js';
-import { GraphBuilder } from './graph.js';
+import type { GraphService } from './graph-service.js';
 import { resolvePullRequest, type ResolvedPullRequest } from './pull-request.js';
 import { ReviewTracker } from './review.js';
+import { commitsSinceReview } from './since-review.js';
 
 export interface SessionOptions {
   version: string;
@@ -62,8 +63,8 @@ export interface SessionOptions {
   remote: string;
   /** Larger blobs are returned without content. */
   maxBlobBytes: number;
-  /** Indexes revisions for the call graph. */
-  indexer: ProjectIndexer;
+  /** Computes call graphs (in a worker thread when running from the built package). */
+  graphs: GraphService;
   /** Local config file used instead of `.review-tool.yml` at the base revision. */
   configFile?: string;
   /** Holds local review state; opened with `REVIEW_SCHEMA`. */
@@ -95,6 +96,8 @@ interface Scope {
   info: ScopeInfo;
   comparison: Comparison;
   commits: CommitInfo[];
+  /** `commits` are `listBase..headSha`. */
+  listBase: string;
   config: LoadedConfig;
   classifier: FileClassifier;
   review: ReviewTracker;
@@ -120,14 +123,11 @@ export class ReviewSession {
   private readonly reviewListeners = new Set<ReviewListener>();
   private reviewVersion = 0;
   private commentsVersion = 0;
-  private readonly graphBuilder: GraphBuilder;
 
   private constructor(
     readonly repo: GitRepository,
     private readonly options: SessionOptions,
-  ) {
-    this.graphBuilder = new GraphBuilder(repo, options.indexer);
-  }
+  ) {}
 
   static async create(
     repo: GitRepository,
@@ -287,6 +287,47 @@ export class ReviewSession {
         await resolveComparison(this.repo, { kind: 'commits', shas: request.shas }),
       );
     }
+    return this.announce();
+  }
+
+  /**
+   * Resolves the scope again, e.g. after new commits were pushed to the PR. A selected commit
+   * subset is kept while all of its commits are still part of the scope. Unchanged blobs and
+   * graphs come from the caches, and viewed marks are re-evaluated against the new diffs.
+   */
+  async reload(): Promise<SessionInfo> {
+    const subset = this.comparison === this.scope.comparison ? null : this.comparison.commits;
+    await this.setScope(this.scope.info.spec, subset);
+    return this.announce();
+  }
+
+  /** The commits since the viewer's last submitted review of the PR (reads GitHub). */
+  async lastReview(): Promise<LastReviewResponse> {
+    const { pullRequest } = this.scope.info;
+    const client = this.options.commentsClient;
+    if (!pullRequest || !client) {
+      throw new BadRequestError(
+        pullRequest
+          ? 'GitHub access is turned off for this session.'
+          : '"Since my last review" needs a GitHub pull request: start review-tool with --pr <number>.',
+      );
+    }
+    const { remote } = this.options;
+    return commitsSinceReview({
+      repo: this.repo,
+      commits: this.scope.commits,
+      base: this.scope.listBase,
+      head: this.scope.info.headSha,
+      review: await client.lastSubmittedReview(pullRequestRef(pullRequest)),
+      ensureCommit: async (sha) => {
+        if (await this.repo.hasCommit(sha)) return true;
+        await this.repo.fetch(remote, [sha]).catch(() => undefined);
+        return this.repo.hasCommit(sha);
+      },
+    });
+  }
+
+  private announce(): SessionInfo {
     const info = this.info();
     for (const listener of this.listeners) listener(info);
     return info;
@@ -322,24 +363,23 @@ export class ReviewSession {
 
   private async computeGraph(changeSet: ChangeSet, signal: AbortSignal): Promise<GraphResponse> {
     const list = await this.files();
-    const categories = new Map(
+    const categories = Object.fromEntries(
       list.changeSets
         .find((cs) => cs.id === changeSet.id)
         ?.files.map((f) => [f.path, f.category]) ?? [],
     );
-    return this.graphBuilder.build({
-      changeSet,
-      config: this.scope.config.config,
-      classifier: this.scope.classifier,
-      categories,
-      signal,
-      onProgress: (phase, done, total) => {
-        if (signal.aborted) return;
-        for (const listener of this.progressListeners) {
-          listener({ changeSetId: changeSet.id, phase, done, total });
-        }
+    return this.options.graphs.build(
+      { changeSet, config: this.scope.config.config, categories },
+      {
+        signal,
+        onProgress: (phase, done, total) => {
+          if (signal.aborted) return;
+          for (const listener of this.progressListeners) {
+            listener({ changeSetId: changeSet.id, phase, done, total });
+          }
+        },
       },
-    });
+    );
   }
 
   async fileDiff(changeSetId: string, path: string): Promise<FileDiffResponse> {
@@ -369,7 +409,11 @@ export class ReviewSession {
     };
   }
 
-  private async setScope(spec: ComparisonSpec): Promise<void> {
+  /** Replaces the scope; `subset` selects those commits of it when they all still exist. */
+  private async setScope(
+    spec: ComparisonSpec,
+    subset: readonly string[] | null = null,
+  ): Promise<void> {
     const { pullRequest, resolvable } = await this.resolvePr(spec);
     const comparison = await resolveComparison(this.repo, resolvable);
     const commits =
@@ -387,12 +431,19 @@ export class ReviewSession {
       info: { spec, label, baseSha: comparison.baseSha, headSha: comparison.headSha, pullRequest },
       comparison: { ...comparison, spec, label },
       commits,
+      listBase: resolvable.kind === 'refs' ? resolvable.base : comparison.baseSha,
       config,
       classifier: new FileClassifier(config.config),
       review,
       comments,
     };
-    this.setComparison(this.scope.comparison);
+    const kept =
+      subset &&
+      !this.coversScope(subset) &&
+      subset.every((sha) => commits.some((c) => c.sha === sha))
+        ? await resolveComparison(this.repo, { kind: 'commits', shas: [...subset] })
+        : this.scope.comparison;
+    this.setComparison(kept);
     review.refresh();
     void comments?.refresh();
   }

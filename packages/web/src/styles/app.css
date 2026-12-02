@@ -123,6 +123,19 @@ button.primary {
   min-height: 0;
 }
 
+.workspace--single {
+  display: flex;
+}
+
+.workspace--single > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.window-button {
+  white-space: nowrap;
+}
+
 .workspace__separator {
   width: 4px;
   background: var(--border);
@@ -271,6 +284,26 @@ a.top-bar__scope:hover {
 .banner--warning {
   background: var(--warn-bg);
   border-color: var(--warn-border);
+}
+
+.banner--action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.banner--action > span {
+  flex: 1;
+}
+
+.docked-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  color: var(--fg-muted);
 }
 
 .banner--error {
@@ -660,6 +693,16 @@ a.top-bar__scope:hover {
 
 .picker__footer {
   border-top: 1px solid var(--border);
+}
+
+.picker__notice {
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.picker__notice--warning {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
 }
 
 .picker__merges {

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import fastifyCompress from '@fastify/compress';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import type { ApiError, ApiEndpoints, ServerEvent } from '@review-tool/core';
@@ -53,6 +54,9 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.setErrorHandler((error, _request, reply) => sendError(reply, error));
 
+  // Graphs and file contents are large, repetitive JSON; they shrink about tenfold.
+  await app.register(fastifyCompress, { encodings: ['br', 'gzip'] });
+
   await app.register(fastifyWebsocket);
   const sockets = new Set<{ send(data: string): void }>();
   const broadcast = (event: ServerEvent) => {
@@ -87,6 +91,12 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   app.post('/api/comparison', async (request): Promise<Response<'POST /api/comparison'>> => {
     return session.select(selectComparisonSchema.parse(request.body));
   });
+
+  app.post('/api/reload', async (): Promise<Response<'POST /api/reload'>> => session.reload());
+
+  app.get('/api/last-review', async (): Promise<Response<'GET /api/last-review'>> =>
+    session.lastReview(),
+  );
 
   app.get('/api/files', async (): Promise<Response<'GET /api/files'>> => session.files());
 

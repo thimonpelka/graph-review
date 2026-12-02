@@ -5,17 +5,17 @@ import {
   type AnalysisCache,
   type SourceFile,
 } from '@review-tool/analyzers';
-import type { FileAnalysis } from '@review-tool/core';
+import type { CachedAnalysis } from '../src/analysis-codec.js';
 import { describe, expect, it } from 'vitest';
 
 class MemoryCache implements AnalysisCache {
-  readonly entries = new Map<string, FileAnalysis>();
+  readonly entries = new Map<string, CachedAnalysis>();
   getMany(keys: readonly string[]) {
     return new Map(
       keys.flatMap((k) => (this.entries.has(k) ? [[k, this.entries.get(k)!] as const] : [])),
     );
   }
-  setMany(entries: Iterable<readonly [string, FileAnalysis]>) {
+  setMany(entries: Iterable<readonly [string, CachedAnalysis]>) {
     for (const [key, value] of entries) this.entries.set(key, value);
   }
 }
@@ -58,8 +58,8 @@ describe('ProjectIndexer', () => {
       { path: 'broken.ts', reason: 'binary or unreadable' },
     ]);
     expect([...cache.entries.keys()].sort()).toEqual([
-      'csharp@1:b.cs-v1:b.cs',
-      'typescript@1:a.ts-v1:a.ts',
+      'csharp@1/2:b.cs-v1:b.cs',
+      'typescript@1/2:a.ts-v1:a.ts',
     ]);
 
     reads.length = 0;

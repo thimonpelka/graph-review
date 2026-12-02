@@ -20,6 +20,13 @@ export interface RemoteReviewThreads {
   threads: ReviewThread[];
 }
 
+/** A review the viewer submitted (comment, approval, change request or a dismissed one). */
+export interface SubmittedReview {
+  /** The PR head the review was made on. */
+  commitSha: string;
+  submittedAt: string;
+}
+
 export interface NewThread {
   path: string;
   body: string;
@@ -44,6 +51,8 @@ export interface ReviewCommentsClient {
   fetchThreads(pr: PullRequestRef): Promise<RemoteReviewThreads>;
   /** The viewer's pending review (GitHub allows one per user and PR). */
   findPendingReview(pr: PullRequestRef): Promise<PendingReviewInfo | null>;
+  /** The viewer's most recently submitted review of the PR; null when there is none. */
+  lastSubmittedReview(pr: PullRequestRef): Promise<SubmittedReview | null>;
   createPendingReview(
     pr: PullRequestRef,
     pullRequestId: string,
@@ -117,6 +126,18 @@ ${COMMENT_FIELDS}`;
 
 const PENDING_QUERY = `query ($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { ${PENDING_REVIEWS} } }
+}`;
+
+/** GitHub lists reviews oldest first; the viewer's latest is among the last ones. */
+const SUBMITTED_QUERY = `query ($owner: String!, $name: String!, $number: Int!, $before: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviews(states: [COMMENTED, APPROVED, CHANGES_REQUESTED, DISMISSED], last: 100, before: $before) {
+        pageInfo { hasPreviousPage startCursor }
+        nodes { viewerDidAuthor submittedAt commit { oid } }
+      }
+    }
+  }
 }`;
 
 const CREATE_REVIEW = `mutation ($pr: ID!, $commit: GitObjectID!) {
@@ -206,6 +227,11 @@ interface ThreadNode {
 
 interface PendingNodes {
   nodes: { id: string; viewerDidAuthor: boolean; commit: { oid: string } | null }[];
+}
+
+interface SubmittedReviews {
+  pageInfo: { hasPreviousPage: boolean; startCursor: string | null };
+  nodes: { viewerDidAuthor: boolean; submittedAt: string | null; commit: { oid: string } | null }[];
 }
 
 interface ThreadsPage {
@@ -324,6 +350,31 @@ export class GitHubReviewCommentsClient implements ReviewCommentsClient {
     const pull = data.repository?.pullRequest;
     if (!pull) throw new GhError(`PR ${pr.owner}/${pr.name}#${pr.number} not found`);
     return pendingOf(pull.reviews);
+  }
+
+  async lastSubmittedReview(pr: PullRequestRef): Promise<SubmittedReview | null> {
+    let before: string | null = null;
+    for (;;) {
+      const data: {
+        repository: { pullRequest: { reviews: SubmittedReviews } | null } | null;
+      } = await this.client(pr).request(SUBMITTED_QUERY, {
+        owner: pr.owner,
+        name: pr.name,
+        number: pr.number,
+        before,
+      });
+      const reviews = data.repository?.pullRequest?.reviews;
+      if (!reviews) throw new GhError(`PR ${pr.owner}/${pr.name}#${pr.number} not found`);
+      const latest = reviews.nodes
+        .filter((r) => r.viewerDidAuthor && r.submittedAt && r.commit)
+        .sort((a, b) => (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''))
+        .at(-1);
+      if (latest?.commit && latest.submittedAt) {
+        return { commitSha: latest.commit.oid, submittedAt: latest.submittedAt };
+      }
+      if (!reviews.pageInfo.hasPreviousPage) return null;
+      before = reviews.pageInfo.startCursor;
+    }
   }
 
   async createPendingReview(
@@ -467,6 +518,9 @@ export class ReadOnlyReviewCommentsClient implements ReviewCommentsClient {
   }
   findPendingReview(pr: PullRequestRef) {
     return this.inner.findPendingReview(pr);
+  }
+  lastSubmittedReview(pr: PullRequestRef) {
+    return this.inner.lastSubmittedReview(pr);
   }
   renderMarkdown(pr: PullRequestRef, text: string) {
     return this.inner.renderMarkdown(pr, text);

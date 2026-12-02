@@ -9,7 +9,7 @@ import type {
 } from '@review-tool/core';
 import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
 import { GitRepository } from '@review-tool/git';
-import { createApp, ReviewSession } from '@review-tool/server';
+import { createApp, LocalGraphService, ReviewSession } from '@review-tool/server';
 import { REVIEW_SCHEMA, Store } from '@review-tool/store';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -56,8 +56,9 @@ describe('HTTP API', () => {
         version: 'test',
         remote: 'origin',
         maxBlobBytes: 1024,
-        indexer: new ProjectIndexer(
-          createDefaultAnalyzers(createAnalysisHost({ threads: 0 })),
+        graphs: new LocalGraphService(
+          repo,
+          new ProjectIndexer(createDefaultAnalyzers(createAnalysisHost({ threads: 0 })), null),
           null,
         ),
         reviewStore: Store.open(':memory:', [REVIEW_SCHEMA]),

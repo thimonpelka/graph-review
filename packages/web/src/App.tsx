@@ -1,6 +1,6 @@
-import type { Edge, EdgeEndpoint } from '@review-tool/core';
+import type { EdgeEndpoint, GraphEdge } from '@review-tool/core';
 import { commentCountsByPath } from '@review-tool/core/comments';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { useComments } from './api/useComments.js';
 import { useGraph } from './api/useGraph.js';
@@ -29,6 +29,13 @@ import { draftCommentCount, writeBlocker } from './lib/comments.js';
 import { flattenGroups, groupFiles, sameFile, stepFile, type FileRef } from './lib/file-groups.js';
 import { needsReview, nextUnreviewed, reviewCounter, reviewOf } from './lib/review.js';
 import { usePersistentState } from './lib/usePersistentState.js';
+import {
+  poppedOutPane,
+  usePopOuts,
+  usePopOutWindow,
+  useSharedState,
+  type PaneId,
+} from './lib/windows.js';
 
 type Pane = 'overview' | 'diff';
 type Overlay = 'none' | 'picker' | 'help' | 'finish';
@@ -41,8 +48,12 @@ interface Selection extends FileRef {
 
 const prefersDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
 
+/** The pane this window shows when it is a pop-out; fixed for the window's lifetime. */
+const POPPED_OUT = poppedOutPane();
+const PANE_LABELS: Record<PaneId, string> = { graph: 'Overview', detail: 'Diff' };
+
 export function App() {
-  const [pane, setPane] = useState<Pane>('overview');
+  const [pane, setPane] = useState<Pane>(POPPED_OUT === 'detail' ? 'diff' : 'overview');
   const [overlay, setOverlay] = useState<Overlay>('none');
   const [editorFocused, setEditorFocused] = useState(false);
   const context: KeyContext = overlay !== 'none' ? overlay : editorFocused ? 'editor' : pane;
@@ -75,7 +86,7 @@ interface Notice {
 
 function relationItems(
   model: GraphModel,
-  edges: readonly Edge[],
+  edges: readonly GraphEdge[],
   end: 'from' | 'to',
 ): RelationItem[] {
   const seen = new Set<string>();
@@ -99,9 +110,13 @@ function relationItems(
 }
 
 function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: WorkspaceProps) {
-  const { session, files, loading, error, select } = useReviewSession();
-  const [selected, setSelected] = useState<Selection | null>(null);
-  const [focus, setFocus] = useState<GraphFocus | null>(null);
+  const { session, files, loading, error, select, reload } = useReviewSession();
+  // Shared with pop-out windows, which register after these hooks (see usePopOutWindow).
+  const [selected, setSelected] = useSharedState<Selection | null>('selection', null);
+  const [focus, setFocus] = useSharedState<GraphFocus | null>('focus', null);
+  const [graphOrder, setGraphOrder] = useSharedState<string[]>('graphOrder', []);
+  const popOuts = usePopOuts();
+  usePopOutWindow(POPPED_OUT);
   const [overviewMode, setOverviewMode] = usePersistentState<OverviewMode>('overview', 'graph');
   const [mode, setMode] = usePersistentState<'split' | 'unified'>('diffMode', 'split');
   const [wrap, setWrap] = usePersistentState('diffWrap', false);
@@ -154,7 +169,6 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
     if (commentsAvailable) commentActions.refresh();
   };
   const counter = useMemo(() => reviewCounter(changeSets, review), [changeSets, review]);
-  const [graphOrder, setGraphOrder] = useState<string[]>([]);
   const graphChangeSetId =
     (selected && changeSets.some((cs) => cs.id === selected.changeSetId)
       ? selected.changeSetId
@@ -163,6 +177,10 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
     null;
   const graph = useGraph(overviewMode === 'graph' ? graphChangeSetId : null, revision);
   const model = useMemo(() => (graph.data ? new GraphModel(graph.data.graph) : null), [graph.data]);
+  // Fit the graph to the view for another comparison, not when a reload replaces it.
+  const fitKey = session
+    ? `${graphChangeSetId}|${session.comparison.isFullScope ? 'scope' : session.comparison.commits.join(',')}`
+    : '';
 
   const graphFiles = review?.changeSets.find((cs) => cs.id === graphChangeSetId)?.files ?? null;
   // A joined key keeps the set stable across review updates that do not change it.
@@ -188,7 +206,7 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
         : null,
     [graphFiles, graphChangeSetId, commentCounts, setViewed, setSymbolChecked],
   );
-  const onGraphOrder = useCallback((paths: string[]) => setGraphOrder(paths), []);
+  const onGraphOrder = useCallback((paths: string[]) => setGraphOrder(paths), [setGraphOrder]);
 
   const firstFile = useMemo<Selection | null>(
     () => (order[0] ? { ...order[0], symbolId: null } : null),
@@ -280,6 +298,31 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
   useAction('picker.open', () => setOverlay('picker'), !!session);
   useAction('theme.toggle', () => setTheme(theme === 'dark' ? 'light' : 'dark'));
   useAction('help.toggle', () => setOverlay('help'));
+  useAction('review.reload', () => void reload(), !!session);
+
+  const showGraph = POPPED_OUT ? POPPED_OUT === 'graph' : !popOuts.popped.has('graph');
+  const showDetail = POPPED_OUT ? POPPED_OUT === 'detail' : !popOuts.popped.has('detail');
+  const toggleWindow = (target: PaneId) => {
+    if (POPPED_OUT) window.close();
+    else if (popOuts.popped.has(target)) popOuts.dock(target);
+    else if (!popOuts.popOut(target)) {
+      notify('The browser blocked the pop-out window; allow pop-ups for this page.');
+    }
+  };
+  useAction('window.popOut', () => toggleWindow(pane === 'overview' ? 'graph' : 'detail'));
+  const windowButton = (target: PaneId) => (
+    <button
+      type="button"
+      className="window-button"
+      title={POPPED_OUT ? 'Dock into the main window (o)' : 'Open in its own window (o)'}
+      onClick={() => toggleWindow(target)}
+    >
+      {POPPED_OUT ? 'Dock' : 'Pop out'}
+    </button>
+  );
+  useEffect(() => {
+    if (POPPED_OUT) document.title = `${PANE_LABELS[POPPED_OUT]} · review-tool`;
+  }, []);
 
   const fullScope =
     !!session && session.comparison.isFullScope && session.comparison.changeSets.length === 1;
@@ -311,12 +354,32 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
           </div>
         )}
         {remoteMoved && (
-          <div className="banner banner--warning">
-            The pull request has new commits on GitHub (head {comments.remoteHeadSha?.slice(0, 8)});
-            this session reviews {comments.headSha?.slice(0, 8)}. Restart review-tool to review
-            them; inline threads may sit on different lines until then.
+          <div className="banner banner--warning banner--action">
+            <span>
+              The pull request has new commits on GitHub (head {comments.remoteHeadSha?.slice(0, 8)}
+              ); this session shows {comments.headSha?.slice(0, 8)}. Reload to review them: your
+              selection and drafts stay, and files changed since you viewed them are flagged.
+            </span>
+            <button
+              type="button"
+              className="primary"
+              disabled={loading}
+              onClick={() => void reload()}
+            >
+              {loading ? 'Reloading…' : 'Reload'}
+            </button>
           </div>
         )}
+        {!POPPED_OUT &&
+          showGraph !== showDetail &&
+          [...popOuts.popped].map((popped) => (
+            <div key={popped} className="banner banner--action">
+              <span>{PANE_LABELS[popped]} is open in its own window.</span>
+              <button type="button" onClick={() => popOuts.dock(popped)}>
+                Dock
+              </button>
+            </div>
+          ))}
         {reviewState.error && (
           <div className="banner banner--error banner--dismissible" role="alert">
             {reviewState.error}
@@ -337,97 +400,118 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
             .review-tool.yml is invalid, using defaults: {session.config.error}
           </div>
         )}
-        <Group orientation="horizontal" className="workspace">
-          <Panel defaultSize="55" minSize={260} className="workspace__panel">
-            <div className="pane pane--overview" onMouseDown={() => setPane('overview')}>
-              <div className="overview-toolbar">
-                <div className="segmented" role="group" aria-label="Overview">
-                  <button
-                    type="button"
-                    aria-pressed={overviewMode === 'graph'}
-                    onClick={() => setOverviewMode('graph')}
-                  >
-                    Graph
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={overviewMode === 'list'}
-                    onClick={() => setOverviewMode('list')}
-                  >
-                    Files
-                  </button>
+        <Panes
+          graph={
+            showGraph && (
+              <div className="pane pane--overview" onMouseDown={() => setPane('overview')}>
+                <div className="overview-toolbar">
+                  <div className="segmented" role="group" aria-label="Overview">
+                    <button
+                      type="button"
+                      aria-pressed={overviewMode === 'graph'}
+                      onClick={() => setOverviewMode('graph')}
+                    >
+                      Graph
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={overviewMode === 'list'}
+                      onClick={() => setOverviewMode('list')}
+                    >
+                      Files
+                    </button>
+                  </div>
+                  {overviewMode === 'graph' && changeSets.length > 1 && (
+                    <select
+                      value={graphChangeSetId ?? ''}
+                      onChange={(event) => {
+                        const first = changeSets.find((cs) => cs.id === event.target.value);
+                        const ref = first && flattenGroups([first])[0];
+                        if (ref) setSelected({ ...ref, symbolId: null });
+                      }}
+                    >
+                      {changeSets.map((cs) => (
+                        <option key={cs.id} value={cs.id}>
+                          {cs.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <span className="spacer" />
+                  {windowButton('graph')}
                 </div>
-                {overviewMode === 'graph' && changeSets.length > 1 && (
-                  <select
-                    value={graphChangeSetId ?? ''}
-                    onChange={(event) => {
-                      const first = changeSets.find((cs) => cs.id === event.target.value);
-                      const ref = first && flattenGroups([first])[0];
-                      if (ref) setSelected({ ...ref, symbolId: null });
-                    }}
-                  >
-                    {changeSets.map((cs) => (
-                      <option key={cs.id} value={cs.id}>
-                        {cs.label}
-                      </option>
-                    ))}
-                  </select>
+                {files && files.changeSets.every((cs) => cs.files.length === 0) ? (
+                  <div className="notice">No changes in this comparison.</div>
+                ) : overviewMode === 'graph' ? (
+                  <GraphOverview
+                    model={model}
+                    loaded={graph.data}
+                    stale={graph.stale}
+                    fitKey={fitKey}
+                    progress={graph.progress}
+                    error={graph.error}
+                    selection={current && current.changeSetId === graphChangeSetId ? current : null}
+                    focus={focus}
+                    theme={theme}
+                    reviewed={reviewed}
+                    review={graphReview}
+                    onOrder={onGraphOrder}
+                    onSelect={selectPath}
+                    onNavigate={navigate}
+                  />
+                ) : (
+                  <FileListOverview
+                    changeSets={changeSets}
+                    selected={current}
+                    focused={pane === 'overview'}
+                    review={review}
+                    commentCounts={commentCounts}
+                    onSelect={(ref) => setSelected({ ...ref, symbolId: null })}
+                    onSetViewed={setViewed}
+                  />
                 )}
               </div>
-              {files && files.changeSets.every((cs) => cs.files.length === 0) ? (
-                <div className="notice">No changes in this comparison.</div>
-              ) : overviewMode === 'graph' ? (
-                <GraphOverview
-                  model={model}
-                  response={graph.data}
-                  progress={graph.progress}
-                  error={graph.error}
-                  selection={current && current.changeSetId === graphChangeSetId ? current : null}
-                  focus={focus}
-                  theme={theme}
-                  reviewed={reviewed}
-                  review={graphReview}
-                  onOrder={onGraphOrder}
-                  onSelect={selectPath}
-                  onNavigate={navigate}
-                />
-              ) : (
-                <FileListOverview
-                  changeSets={changeSets}
+            )
+          }
+          detail={
+            showDetail && (
+              <div className="pane" onMouseDown={() => setPane('diff')}>
+                <DetailPanel
+                  windowButton={windowButton('detail')}
                   selected={current}
-                  focused={pane === 'overview'}
-                  review={review}
-                  commentCounts={commentCounts}
-                  onSelect={(ref) => setSelected({ ...ref, symbolId: null })}
-                  onSetViewed={setViewed}
+                  symbol={symbol}
+                  changeSet={changeSet}
+                  inDiff={inDiff(current)}
+                  fullScope={fullScope}
+                  relations={relations}
+                  review={currentReview}
+                  focused={pane === 'diff'}
+                  mode={mode}
+                  wrap={wrap}
+                  theme={theme}
+                  onModeChange={setMode}
+                  onNavigate={navigate}
+                  onViewedChange={(viewed) =>
+                    current && setViewed(current.changeSetId, [current.path], viewed)
+                  }
                 />
-              )}
+              </div>
+            )
+          }
+          placeholder={
+            <div className="docked-placeholder">
+              Both panes are open in their own windows.
+              <div>
+                <button type="button" onClick={() => popOuts.dock('graph')}>
+                  Dock overview
+                </button>{' '}
+                <button type="button" onClick={() => popOuts.dock('detail')}>
+                  Dock diff
+                </button>
+              </div>
             </div>
-          </Panel>
-          <Separator className="workspace__separator" />
-          <Panel minSize={320} className="workspace__panel">
-            <div className="pane" onMouseDown={() => setPane('diff')}>
-              <DetailPanel
-                selected={current}
-                symbol={symbol}
-                changeSet={changeSet}
-                inDiff={inDiff(current)}
-                fullScope={fullScope}
-                relations={relations}
-                review={currentReview}
-                focused={pane === 'diff'}
-                mode={mode}
-                wrap={wrap}
-                theme={theme}
-                onModeChange={setMode}
-                onNavigate={navigate}
-                onViewedChange={(viewed) =>
-                  current && setViewed(current.changeSetId, [current.path], viewed)
-                }
-              />
-            </div>
-          </Panel>
-        </Group>
+          }
+        />
         <HintBar />
         {overlay === 'picker' && session && (
           <CommitPicker
@@ -457,4 +541,30 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
       </div>
     </CommentsContext.Provider>
   );
+}
+
+/** Side by side and resizable when both panes are shown; a lone pane takes the whole width. */
+function Panes({
+  graph,
+  detail,
+  placeholder,
+}: {
+  graph: ReactNode;
+  detail: ReactNode;
+  placeholder: ReactNode;
+}) {
+  if (graph && detail) {
+    return (
+      <Group orientation="horizontal" className="workspace">
+        <Panel defaultSize="55" minSize={260} className="workspace__panel">
+          {graph}
+        </Panel>
+        <Separator className="workspace__separator" />
+        <Panel minSize={320} className="workspace__panel">
+          {detail}
+        </Panel>
+      </Group>
+    );
+  }
+  return <div className="workspace workspace--single">{graph || detail || placeholder}</div>;
 }

@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
 import type { ComparisonSpec } from '@review-tool/core';
 import { GitRepository } from '@review-tool/git';
 import {
@@ -9,6 +8,7 @@ import {
 } from '@review-tool/github';
 import { REVIEW_SCHEMA, reviewToolHome, Store } from '@review-tool/store';
 import { createApp } from './app.js';
+import { createGraphService } from './graph-service.js';
 import { ReviewSession } from './session.js';
 
 export interface StartOptions {
@@ -34,22 +34,18 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
-/** Analysis cache entries unused for this long are dropped on startup. */
-const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-
 /** Opens the repository, resolves the comparison and listens on 127.0.0.1. */
 export async function startServer(options: StartOptions): Promise<RunningServer> {
   const repo = await GitRepository.open(options.repoPath);
-  const store = Store.open(join(reviewToolHome(), 'cache', 'analysis.sqlite'));
-  store.pruneCache(CACHE_MAX_AGE_MS);
+  // Started first: the graph worker loads its parsers while the comparison is resolved.
+  const graphs = await createGraphService({
+    repoRoot: repo.root,
+    cachePath: join(reviewToolHome(), 'cache', 'analysis.sqlite'),
+  });
   // Review state is user data, so it lives outside the disposable cache directory.
   const reviewStore = Store.open(join(reviewToolHome(), 'state.sqlite'), [REVIEW_SCHEMA]);
-  const host = createAnalysisHost();
-  const indexer = new ProjectIndexer(createDefaultAnalyzers(host), store.cache('analysis'));
   const dispose = async () => {
-    await indexer.dispose();
-    await host.dispose();
-    store.close();
+    await graphs.dispose();
     reviewStore.close();
     await repo.dispose();
   };
@@ -60,7 +56,7 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
       version: options.version,
       remote: options.remote ?? 'origin',
       maxBlobBytes: 8 * 1024 * 1024,
-      indexer,
+      graphs,
       reviewStore,
       viewedClient: options.githubSync === false || readOnly ? null : new GitHubViewedStateClient(),
       commentsClient: readOnly ? new ReadOnlyReviewCommentsClient(comments) : comments,

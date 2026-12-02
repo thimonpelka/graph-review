@@ -3,13 +3,16 @@ import { parseArgs } from 'node:util';
 import type { ComparisonSpec } from '@review-tool/core';
 
 export const USAGE = `Usage:
-  review-tool [--repo <path>] --pr <number>
+  review-tool [--repo <path>] --pr <number> [--since-last-review]
   review-tool [--repo <path>] --base <ref> --head <ref> [--two-dot]
   review-tool [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b> | <a>...<b>
+  review-tool init [--repo <path>] [--stdout] [--force]
 
 Options:
   --repo <path>     Repository to review (default: current directory)
   --pr <number>     GitHub pull request (resolved with the gh CLI)
+  --since-last-review
+                    PR mode: start with the commits since your last submitted review
   --base <ref>      Base of the comparison (three-dot / merge-base semantics)
   --head <ref>      Head of the comparison (default: HEAD)
   --two-dot         Diff --base and --head directly instead of from their merge base
@@ -24,7 +27,11 @@ Options:
   --no-open         Do not open the browser
   --verbose         Log HTTP requests
   -h, --help        Show this help
-  -v, --version     Show the version`;
+  -v, --version     Show the version
+
+init: inspect the repository's HEAD and write a suggested .review-tool.yml
+  --stdout          Print the suggestion instead of writing the file
+  --force           Overwrite an existing .review-tool.yml`;
 
 export interface CliOptions {
   repo: string;
@@ -36,16 +43,27 @@ export interface CliOptions {
   remote: string;
   verbose: boolean;
   configFile: string | null;
+  sinceLastReview: boolean;
+}
+
+export interface InitOptions {
+  repo: string;
+  stdout: boolean;
+  force: boolean;
 }
 
 export type CliCommand =
-  { kind: 'run'; options: CliOptions } | { kind: 'help' } | { kind: 'version' };
+  | { kind: 'run'; options: CliOptions }
+  | { kind: 'init'; options: InitOptions }
+  | { kind: 'help' }
+  | { kind: 'version' };
 
 export class UsageError extends Error {
   override name = 'UsageError';
 }
 
 export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
+  if (argv[0] === 'init') return parseInitArgs(argv.slice(1), cwd);
   let values;
   try {
     ({ values } = parseArgs({
@@ -55,6 +73,7 @@ export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
       options: {
         repo: { type: 'string' },
         pr: { type: 'string' },
+        'since-last-review': { type: 'boolean', default: false },
         base: { type: 'string' },
         head: { type: 'string' },
         'two-dot': { type: 'boolean', default: false },
@@ -82,6 +101,9 @@ export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
   if (modes.length !== 1) {
     throw new UsageError('specify exactly one of --pr, --base/--head, or --commits');
   }
+  if (values['since-last-review'] && values.pr === undefined) {
+    throw new UsageError('--since-last-review needs --pr');
+  }
   return {
     kind: 'run',
     options: {
@@ -94,6 +116,7 @@ export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
       remote: values.remote,
       verbose: values.verbose,
       configFile: values.config === undefined ? null : resolve(cwd, values.config),
+      sinceLastReview: values['since-last-review'],
     },
   };
 }
@@ -118,6 +141,30 @@ function toSpec(values: {
     base: values.base,
     head: values.head ?? 'HEAD',
     mode: values['two-dot'] ? 'two-dot' : 'three-dot',
+  };
+}
+
+function parseInitArgs(argv: readonly string[], cwd: string): CliCommand {
+  let values;
+  try {
+    ({ values } = parseArgs({
+      args: [...argv],
+      strict: true,
+      allowPositionals: false,
+      options: {
+        repo: { type: 'string' },
+        stdout: { type: 'boolean', default: false },
+        force: { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    }));
+  } catch (error) {
+    throw new UsageError((error as Error).message);
+  }
+  if (values.help) return { kind: 'help' };
+  return {
+    kind: 'init',
+    options: { repo: values.repo ?? cwd, stdout: values.stdout, force: values.force },
   };
 }
 

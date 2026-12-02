@@ -92,3 +92,31 @@ async function flagBaseMerges(
   }
   return commits;
 }
+
+/**
+ * Stable patch ids (`git patch-id --stable`) of the non-merge commits in `base..head`, keyed by
+ * commit sha. Equal ids mean equal changes, so they recognize commits rewritten by a rebase.
+ */
+export async function patchIds(
+  repo: GitRepository,
+  base: string,
+  head: string,
+): Promise<Map<string, string>> {
+  const log = await repo.run([
+    'log',
+    '-p',
+    '--no-merges',
+    '--no-color',
+    '--no-ext-diff',
+    '--format=commit %H',
+    '--end-of-options',
+    `${assertRevision(base)}..${assertRevision(head)}`,
+  ]);
+  const output = await repo.text(['patch-id', '--stable'], { input: log.stdout });
+  const ids = new Map<string, string>();
+  for (const line of output.split('\n')) {
+    const [patchId, sha] = line.trim().split(' ');
+    if (patchId && sha) ids.set(sha, patchId);
+  }
+  return ids;
+}

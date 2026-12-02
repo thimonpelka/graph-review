@@ -23,3 +23,13 @@ export {
   type LayerConfig,
   type ReviewToolConfig,
 } from './schema.js';
+export {
+  renderConfigSuggestion,
+  suggestConfig,
+  suggestConfigAt,
+  type ConfigSuggestion,
+  type RepoFile,
+  type SuggestedBridge,
+  type SuggestedLayer,
+  type SuggestedPattern,
+} from './suggest.js';

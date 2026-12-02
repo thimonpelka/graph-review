@@ -13,6 +13,8 @@ export interface ReviewSessionState {
   loading: boolean;
   error: string | null;
   select(request: SelectComparisonRequest): Promise<void>;
+  /** Resolves the comparison again (new commits); the page keeps its state. */
+  reload(): Promise<void>;
 }
 
 /** Session + file list, kept in sync with server push events. */
@@ -46,11 +48,11 @@ export function useReviewSession(): ReviewSessionState {
     });
   }, [load]);
 
-  const select = useCallback(
-    async (request: SelectComparisonRequest) => {
+  const run = useCallback(
+    async (request: () => Promise<SessionInfo>) => {
       setLoading(true);
       try {
-        await load(await api('POST /api/comparison', { body: request }));
+        await load(await request());
       } catch (e) {
         setError((e as Error).message);
         setLoading(false);
@@ -58,6 +60,11 @@ export function useReviewSession(): ReviewSessionState {
     },
     [load],
   );
+  const select = useCallback(
+    (request: SelectComparisonRequest) => run(() => api('POST /api/comparison', { body: request })),
+    [run],
+  );
+  const reload = useCallback(() => run(() => api('POST /api/reload')), [run]);
 
-  return { session, files, loading, error, select };
+  return { session, files, loading, error, select, reload };
 }

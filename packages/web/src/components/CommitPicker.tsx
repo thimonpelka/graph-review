@@ -1,5 +1,9 @@
 import type { CommitInfo } from '@review-tool/core';
-import type { SelectComparisonRequest, SessionInfo } from '@review-tool/core/protocol';
+import type {
+  LastReviewResponse,
+  SelectComparisonRequest,
+  SessionInfo,
+} from '@review-tool/core/protocol';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client.js';
 import { useAction } from '../keymap/KeymapProvider.js';
@@ -23,6 +27,8 @@ export function CommitPicker({ session, onApply, onClose }: CommitPickerProps) {
   const [selection, setSelection] = useState<CommitSelection | null>(null);
   const [cursor, setCursor] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [sinceReview, setSinceReview] = useState<LastReviewResponse | 'loading' | null>(null);
+  const isPullRequest = !!session.scope.pullRequest;
 
   useEffect(() => {
     let cancelled = false;
@@ -64,6 +70,24 @@ export function CommitPicker({ session, onApply, onClose }: CommitPickerProps) {
       setSelection(clickCommit(anchored, order, sha, { range: true, toggle: false }));
     }
   };
+  /** Preset: selects the commits since the viewer's last review; Apply shows them. */
+  const selectSinceReview = () => {
+    if (!isPullRequest || sinceReview === 'loading') return;
+    setSinceReview('loading');
+    api('GET /api/last-review').then(
+      (result) => {
+        setSinceReview(result);
+        if (result.commits.length > 0) {
+          setSelection({ selected: new Set(result.commits), anchor: null });
+          setCursor(Math.max(0, order.indexOf(result.commits[0] ?? '')));
+        }
+      },
+      (e: Error) => {
+        setSinceReview(null);
+        setError(e.message);
+      },
+    );
+  };
   const apply = () => {
     if (chosen.length === 0) return;
     onApply(chosen.length === order.length ? { kind: 'scope' } : { kind: 'commits', shas: chosen });
@@ -78,6 +102,7 @@ export function CommitPicker({ session, onApply, onClose }: CommitPickerProps) {
     if (sha) click(sha, false, true);
   });
   useAction('picker.all', () => onApply({ kind: 'scope' }));
+  useAction('picker.sinceLastReview', selectSinceReview, isPullRequest);
   useAction('picker.apply', apply);
   useAction('picker.close', onClose);
 
@@ -140,9 +165,27 @@ export function CommitPicker({ session, onApply, onClose }: CommitPickerProps) {
             </li>
           ))}
         </ol>
+        {sinceReview && sinceReview !== 'loading' && (
+          <div
+            className={`picker__notice${sinceReview.basis === 'patch-id' || sinceReview.basis === 'date' ? ' picker__notice--warning' : ''}`}
+            role="status"
+          >
+            {sinceReview.message}
+          </div>
+        )}
         <footer className="picker__footer">
           <span>{summary}</span>
           <span className="spacer" />
+          {isPullRequest && (
+            <button
+              type="button"
+              disabled={sinceReview === 'loading'}
+              title="Select the commits since your last submitted review (l)"
+              onClick={selectSinceReview}
+            >
+              {sinceReview === 'loading' ? 'Asking GitHub…' : 'Since my last review'}
+            </button>
+          )}
           <button type="button" onClick={() => onApply({ kind: 'scope' })}>
             All commits
           </button>

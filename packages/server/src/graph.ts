@@ -1,5 +1,5 @@
 import type { AnalyzedFile, ProjectIndexer, SourceFile } from '@review-tool/analyzers';
-import type { FileClassifier, ReviewToolConfig } from '@review-tool/config';
+import { FileClassifier, type ReviewToolConfig } from '@review-tool/config';
 import type {
   ChangeSet,
   Edge,
@@ -9,15 +9,24 @@ import type {
   GraphResponse,
   ProjectContext,
 } from '@review-tool/core';
-import { buildGraph, computeSymbolChanges, edgeId, SymbolTable } from '@review-tool/core';
+import {
+  buildGraph,
+  computeSymbolChanges,
+  edgeId,
+  encodeGraph,
+  SymbolTable,
+} from '@review-tool/core';
 import type { GitRepository } from '@review-tool/git';
 
-export interface GraphRequest {
+/** Everything a graph depends on besides the repository; plain data, so it can cross threads. */
+export interface GraphJob {
   changeSet: ChangeSet;
   config: ReviewToolConfig;
-  classifier: FileClassifier;
   /** Categories of the changed files (header-aware, from the file list). */
-  categories: ReadonlyMap<string, FileCategory>;
+  categories: Record<string, FileCategory>;
+}
+
+export interface GraphRunOptions {
   signal: AbortSignal;
   onProgress(phase: GraphPhase, done: number, total: number): void;
 }
@@ -50,9 +59,11 @@ export class GraphBuilder {
     private readonly indexer: ProjectIndexer,
   ) {}
 
-  async build(request: GraphRequest): Promise<GraphResponse> {
+  async build(job: GraphJob, { signal, onProgress }: GraphRunOptions): Promise<GraphResponse> {
     const started = Date.now();
-    const { changeSet, config, classifier, signal, onProgress } = request;
+    const { changeSet, config, categories } = job;
+    const classifier = new FileClassifier(config);
+    const categoryOf = (path: string) => categories[path] ?? classifier.categorize(path);
     onProgress('listing', 0, 1);
     const tree = await this.repo.listTree(changeSet.headRev);
     signal.throwIfAborted();
@@ -106,16 +117,13 @@ export class GraphBuilder {
 
     onProgress('building', 0, 1);
     const graph = buildGraph({
-      files: changeSet.files.map((diff) => ({
-        diff,
-        category: request.categories.get(diff.path) ?? classifier.categorize(diff.path),
-      })),
+      files: changeSet.files.map((diff) => ({ diff, category: categoryOf(diff.path) })),
       index: resolved.index,
       deleted,
       changes,
       edges,
       describe: (path) => ({
-        category: request.categories.get(path) ?? classifier.categorize(path),
+        category: categoryOf(path),
         layer: classifier.layerOf(path),
         entryPoint: classifier.isEntryPoint(path),
       }),
@@ -131,13 +139,14 @@ export class GraphBuilder {
       changeSetId: changeSet.id,
       baseRev: changeSet.baseRev,
       headRev: changeSet.headRev,
-      graph,
+      graph: encodeGraph(graph),
       stats: {
         indexedFiles: head.files.length + base.files.length,
         parsedFiles: head.parsed + base.parsed,
         symbols: resolved.index.size,
         resolvedEdges: edges.length,
         durationMs: Date.now() - started,
+        cached: false,
       },
       warnings: [
         ...resolved.warnings,

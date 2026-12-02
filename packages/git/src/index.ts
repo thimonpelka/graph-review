@@ -1,5 +1,5 @@
 export { applyCommits, type ApplyResult, type CommitToApply } from './apply.js';
-export { listCommits, readCommits } from './commits.js';
+export { listCommits, patchIds, readCommits } from './commits.js';
 export { resolveComparison, type CommitsSpec, type RefsSpec } from './comparison.js';
 export { diffTrees } from './diff.js';
 export { computeDiffHash } from './diff-hash.js';

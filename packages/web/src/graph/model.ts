@@ -1,11 +1,11 @@
 import type {
-  CodeSymbol,
   CollapsedNode,
-  Edge,
   EdgeConfidence,
   EdgeEndpoint,
   FileNode,
-  Graph,
+  GraphEdge,
+  GraphSymbol,
+  ReviewGraph,
   SymbolChange,
   SymbolId,
 } from '@review-tool/core';
@@ -33,7 +33,7 @@ const CONFIDENCE_RANK: Record<EdgeConfidence, number> = { exact: 0, likely: 1, g
 export type EdgeStyle = 'flow' | 'bridge' | 'weak' | 'test';
 
 export interface CardRow {
-  symbol: CodeSymbol;
+  symbol: GraphSymbol;
   change: SymbolChange | null;
   /** Indentation level among the rows shown. */
   depth: number;
@@ -72,7 +72,7 @@ export interface EdgeView {
   style: EdgeStyle;
   confidence: EdgeConfidence;
   /** Symbol-level edges drawn by this view. */
-  edges: Edge[];
+  edges: GraphEdge[];
 }
 
 export interface GraphView {
@@ -95,11 +95,11 @@ export const outHandle = (symbolId: string) => `out:${symbolId}`;
 export class GraphModel {
   readonly files = new Map<string, FileNode>();
   readonly chains = new Map<string, CollapsedNode>();
-  private readonly outgoing = new Map<SymbolId, Edge[]>();
-  private readonly incoming = new Map<SymbolId, Edge[]>();
-  private readonly byFile = new Map<string, Edge[]>();
+  private readonly outgoing = new Map<SymbolId, GraphEdge[]>();
+  private readonly incoming = new Map<SymbolId, GraphEdge[]>();
+  private readonly byFile = new Map<string, GraphEdge[]>();
 
-  constructor(readonly graph: Graph) {
+  constructor(readonly graph: ReviewGraph) {
     for (const node of graph.nodes) {
       if (node.kind === 'file') this.files.set(node.id, node);
       else this.chains.set(node.id, node);
@@ -112,7 +112,7 @@ export class GraphModel {
     }
   }
 
-  symbol(id: SymbolId): CodeSymbol | undefined {
+  symbol(id: SymbolId): GraphSymbol | undefined {
     return this.graph.symbols[id];
   }
 
@@ -121,18 +121,22 @@ export class GraphModel {
   }
 
   /** Edges leaving / entering a symbol, or any symbol of a file when no symbol is given. */
-  callees(path: string, symbolId: SymbolId | null): Edge[] {
+  callees(path: string, symbolId: SymbolId | null): GraphEdge[] {
     return this.edgesOf(path, symbolId, 'out');
   }
 
-  callers(path: string, symbolId: SymbolId | null): Edge[] {
+  callers(path: string, symbolId: SymbolId | null): GraphEdge[] {
     return this.edgesOf(path, symbolId, 'in');
   }
 
   /** Every edge on a call chain through the given edges: all callers upstream, all callees downstream. */
-  trace(start: { symbols?: readonly SymbolId[]; edges?: readonly Edge[] }): Set<Edge> {
-    const result = new Set<Edge>(start.edges ?? []);
-    const walk = (seeds: SymbolId[], map: Map<SymbolId, Edge[]>, next: (e: Edge) => SymbolId) => {
+  trace(start: { symbols?: readonly SymbolId[]; edges?: readonly GraphEdge[] }): Set<GraphEdge> {
+    const result = new Set<GraphEdge>(start.edges ?? []);
+    const walk = (
+      seeds: SymbolId[],
+      map: Map<SymbolId, GraphEdge[]>,
+      next: (e: GraphEdge) => SymbolId,
+    ) => {
       const seen = new Set(seeds);
       const queue = [...seeds];
       while (queue.length > 0) {
@@ -161,7 +165,7 @@ export class GraphModel {
     return result;
   }
 
-  private edgesOf(path: string, symbolId: SymbolId | null, direction: 'in' | 'out'): Edge[] {
+  private edgesOf(path: string, symbolId: SymbolId | null, direction: 'in' | 'out'): GraphEdge[] {
     const list = symbolId
       ? ((direction === 'out' ? this.outgoing : this.incoming).get(symbolId) ?? [])
       : (this.byFile.get(path) ?? []).filter(
@@ -170,7 +174,7 @@ export class GraphModel {
     return list
       .filter((e) => e.from.path !== e.to.path)
       .sort((a, b) => {
-        const other = (e: Edge) => (direction === 'out' ? e.to : e.from);
+        const other = (e: GraphEdge) => (direction === 'out' ? e.to : e.from);
         return (
           (this.files.get(other(a).path)?.column ?? 99) -
             (this.files.get(other(b).path)?.column ?? 99) ||
@@ -251,7 +255,7 @@ export function viewGraph(model: GraphModel, state: ViewState): GraphView {
     const expanded = state.expandedFiles.has(node.id);
     const candidates = node.symbolIds
       .map((id) => model.symbol(id))
-      .filter((s): s is CodeSymbol => !!s && !HIDDEN_KINDS.has(s.kind));
+      .filter((s): s is GraphSymbol => !!s && !HIDDEN_KINDS.has(s.kind));
     const linked = new Set(
       candidates
         .filter((s) => !model.change(s.id) && onPath.has(s.id))
@@ -289,7 +293,7 @@ export function viewGraph(model: GraphModel, state: ViewState): GraphView {
 
   const handle = (cardId: string, symbolId: SymbolId, side: 'in' | 'out') => {
     const rows = shownRows.get(cardId);
-    let current: CodeSymbol | undefined = model.symbol(symbolId);
+    let current: GraphSymbol | undefined = model.symbol(symbolId);
     while (current && rows) {
       if (rows.has(current.id)) return side === 'in' ? inHandle(current.id) : outHandle(current.id);
       current = current.parentId ? model.symbol(current.parentId) : undefined;
@@ -355,7 +359,7 @@ function styleRank(style: EdgeStyle): number {
   return ['bridge', 'flow', 'weak', 'test'].indexOf(style);
 }
 
-function depthAmong(model: GraphModel, symbol: CodeSymbol, listed: ReadonlySet<SymbolId>): number {
+function depthAmong(model: GraphModel, symbol: GraphSymbol, listed: ReadonlySet<SymbolId>): number {
   let depth = 0;
   let parent = symbol.parentId ? model.symbol(symbol.parentId) : undefined;
   while (parent) {

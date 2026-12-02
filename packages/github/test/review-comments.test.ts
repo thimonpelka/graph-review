@@ -251,6 +251,39 @@ describe('GitHub review comments', () => {
     expect((error as Error).message).toBe('Can not approve your own pull request');
   });
 
+  it("finds the viewer's latest submitted review, paging back past other reviewers", async () => {
+    const review = (viewerDidAuthor: boolean, submittedAt: string, oid: string) => ({
+      viewerDidAuthor,
+      submittedAt,
+      commit: { oid },
+    });
+    const page = (nodes: unknown[], hasPreviousPage: boolean) =>
+      json({
+        repository: {
+          pullRequest: {
+            reviews: { pageInfo: { hasPreviousPage, startCursor: 'c1' }, nodes },
+          },
+        },
+      });
+    const { calls, client } = fakeFetch([
+      page([review(false, '2026-03-02T00:00:00Z', 'other')], true),
+      page(
+        [
+          review(true, '2026-03-01T00:00:00Z', 'mine2'),
+          review(true, '2026-02-01T00:00:00Z', 'mine1'),
+        ],
+        false,
+      ),
+      page([], false),
+    ]);
+    expect(await client.lastSubmittedReview(pr)).toEqual({
+      commitSha: 'mine2',
+      submittedAt: '2026-03-01T00:00:00Z',
+    });
+    expect(calls[1]?.body.variables?.before).toBe('c1');
+    expect(await client.lastSubmittedReview(pr)).toBeNull();
+  });
+
   it('blocks every write in read-only mode but still reads', async () => {
     const { calls, client } = fakeFetch([threadsPage([threadNode('T1')], null)]);
     const readOnly = new ReadOnlyReviewCommentsClient(client);

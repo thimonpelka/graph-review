@@ -11,6 +11,11 @@ interface Resolved {
   confidence: EdgeConfidence;
 }
 
+interface ExtensionMethod {
+  symbol: CodeSymbol;
+  namespace: string;
+}
+
 interface FileScope {
   /** Namespaces whose types are visible: declared ones, their parents, and usings. */
   namespaces: Set<string>;
@@ -28,12 +33,16 @@ function containerOf(type: CodeSymbol): string {
   return type.qualifiedName.endsWith(suffix) ? type.qualifiedName.slice(0, -suffix.length) : '';
 }
 
-function commonPrefixLength(a: string, b: string): number {
-  const x = a.split('/');
-  const y = b.split('/');
+/** Number of leading path segments `a` and `b` share; hot, so it compares in place. */
+export function commonPrefixLength(a: string, b: string): number {
+  const length = Math.min(a.length, b.length);
+  let segments = 0;
   let i = 0;
-  while (i < x.length && i < y.length && x[i] === y[i]) i++;
-  return i;
+  for (; i < length && a.charCodeAt(i) === b.charCodeAt(i); i++) {
+    if (a.charCodeAt(i) === 47 /* / */) segments++;
+  }
+  const boundary = (s: string) => i === s.length || s.charCodeAt(i) === 47;
+  return boundary(a) && boundary(b) ? segments + 1 : segments;
 }
 
 /**
@@ -48,6 +57,7 @@ export class CSharpResolver {
   private readonly typeMemo = new Map<string, Resolved | null>();
   private readonly partsMemo = new Map<string, CodeSymbol[]>();
   private readonly enclosingMemo = new Map<string, CodeSymbol[]>();
+  private readonly extensionMemo = new Map<string, ExtensionMethod[]>();
   private readonly edges: EdgeCollector;
   /** Interface qualified name -> implementations registered for it in DI. */
   private readonly registrations = new Map<string, Map<string, Resolved>>();
@@ -164,15 +174,34 @@ export class CSharpResolver {
 
   private extensionMethod(ref: Reference): void {
     const scope = this.scope(ref.path);
-    const candidates = this.index.byName(ref.targetName).filter((s) => {
-      if (s.language !== 'csharp' || !s.tags?.includes('extension') || s.parentId === null)
-        return false;
-      const owner = this.index.get(s.parentId);
-      return !!owner && this.isVisible(containerOf(owner), scope);
-    });
+    const candidates = this.extensionMethods(ref.targetName).filter((m) =>
+      this.isVisible(m.namespace, scope),
+    );
     if (candidates.length === 0) return;
-    const target = this.nearest(candidates, ref.path);
+    const target = this.nearest(
+      candidates.map((m) => m.symbol),
+      ref.path,
+    );
     this.edges.add(ref, target, 'call', candidates.length === 1 ? 'likely' : 'guess');
+  }
+
+  /** Extension methods named `name` with the namespace of their declaring class. */
+  private extensionMethods(name: string): ExtensionMethod[] {
+    let methods = this.extensionMemo.get(name);
+    if (methods) return methods;
+    methods = [];
+    for (const symbol of this.index.byName(name)) {
+      if (
+        symbol.language !== 'csharp' ||
+        !symbol.tags?.includes('extension') ||
+        symbol.parentId === null
+      )
+        continue;
+      const owner = this.index.get(symbol.parentId);
+      if (owner) methods.push({ symbol, namespace: containerOf(owner) });
+    }
+    this.extensionMemo.set(name, methods);
+    return methods;
   }
 
   private registration(ref: Reference): void {

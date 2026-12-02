@@ -175,8 +175,17 @@ export function buildGraph(input: GraphBuildInput): Graph {
   }
 
   const nodePaths = new Set(groups.keys());
+  const testPaths = new Set(fileNodes.filter((n) => n.group === 'test').map((n) => n.path));
+  const testEdges = new Map<string, Edge[]>();
+  for (const edge of input.edges) {
+    if (!testPaths.has(edge.from.path)) continue;
+    const list = testEdges.get(edge.from.path);
+    if (list) list.push(edge);
+    else testEdges.set(edge.from.path, [edge]);
+  }
   for (const node of fileNodes) {
-    if (node.group === 'test') node.subject = findSubject(node.path, input.edges, nodePaths);
+    if (node.group === 'test')
+      node.subject = findSubject(node.path, testEdges.get(node.path) ?? [], nodePaths);
   }
 
   const edges = input.edges
@@ -391,7 +400,10 @@ function collapseChains(
   return result;
 }
 
-/** The file a test exercises: most edges from the test, else a file named like the test. */
+/**
+ * The file a test exercises: most of the test's outgoing `edges`, else a file named like the
+ * test.
+ */
 function findSubject(
   testPath: string,
   edges: readonly Edge[],
@@ -399,8 +411,7 @@ function findSubject(
 ): string | null {
   const counts = new Map<string, number>();
   for (const edge of edges) {
-    if (edge.from.path !== testPath || edge.to.path === testPath || !nodes.has(edge.to.path))
-      continue;
+    if (edge.to.path === testPath || !nodes.has(edge.to.path)) continue;
     counts.set(edge.to.path, (counts.get(edge.to.path) ?? 0) + 1);
   }
   const byEdges = [...counts.entries()].sort((a, b) => b[1] - a[1] || compare(a[0], b[0]))[0];

@@ -20,6 +20,7 @@ describe('parseCliArgs', () => {
       remote: 'origin',
       verbose: false,
       configFile: null,
+      sinceLastReview: false,
     });
     expect(
       run(
@@ -41,6 +42,11 @@ describe('parseCliArgs', () => {
       githubSync: false,
       readOnlyGitHub: true,
     });
+  });
+
+  it('accepts --since-last-review only with --pr', () => {
+    expect(run('--pr', '1', '--since-last-review').sinceLastReview).toBe(true);
+    expect(() => run('--base', 'main', '--since-last-review')).toThrow(UsageError);
   });
 
   it('resolves --config against the working directory', () => {
@@ -76,6 +82,19 @@ describe('parseCliArgs', () => {
       head: 'b',
       mode: 'three-dot',
     });
+  });
+
+  it('parses the init subcommand', () => {
+    expect(parseCliArgs(['init'], '/work')).toEqual({
+      kind: 'init',
+      options: { repo: '/work', stdout: false, force: false },
+    });
+    expect(parseCliArgs(['init', '--repo', 'C:\r', '--stdout', '--force'], '/work')).toEqual({
+      kind: 'init',
+      options: { repo: 'C:\r', stdout: true, force: true },
+    });
+    expect(parseCliArgs(['init', '--help'], '/work')).toEqual({ kind: 'help' });
+    expect(() => parseCliArgs(['init', '--pr', '1'], '/w')).toThrow(UsageError);
   });
 
   it('rejects ambiguous or invalid input', () => {

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '@review-tool/server';
 import open from 'open';
 import { parseCliArgs, USAGE, UsageError } from './args.js';
+import { ConfigExistsError, runInit } from './init.js';
 
 const { version } = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
@@ -26,6 +27,15 @@ async function main(): Promise<number | null> {
     console.log(version);
     return 0;
   }
+  if (command.kind === 'init') {
+    const result = await runInit(command.options);
+    if (result.kind === 'printed') process.stdout.write(result.text);
+    else {
+      console.log(`wrote ${result.path}`);
+      console.log('review it, then commit it: comparisons read it from their base revision');
+    }
+    return 0;
+  }
   const { options } = command;
   const started = Date.now();
   const server = await startServer({
@@ -40,6 +50,10 @@ async function main(): Promise<number | null> {
     readOnlyGitHub: options.readOnlyGitHub,
     ...(options.configFile ? { configFile: options.configFile } : {}),
   });
+  const sinceReview = options.sinceLastReview ? await server.session.lastReview() : null;
+  if (sinceReview && sinceReview.commits.length > 0) {
+    await server.session.select({ kind: 'commits', shas: sinceReview.commits });
+  }
   const { scope, comparison } = server.session.info();
   const files = comparison.changeSets.reduce((sum, cs) => sum + cs.fileCount, 0);
   console.log(`review-tool ${version}`);
@@ -47,6 +61,7 @@ async function main(): Promise<number | null> {
   console.log(
     `  ${comparison.mode}, ${comparison.commits.length} commits, ${files} files (${Date.now() - started} ms)`,
   );
+  if (sinceReview) console.log(`  ${sinceReview.message}`);
   console.log(`  listening on ${server.url}  (Ctrl+C to stop)`);
 
   const shutdown = () => {
@@ -63,6 +78,10 @@ main().then(
     if (code !== null) process.exit(code);
   },
   (error: unknown) => {
+    if (error instanceof ConfigExistsError) {
+      console.error(`error: ${error.message}`);
+      process.exit(1);
+    }
     if (error instanceof UsageError) {
       console.error(`error: ${error.message}\n\n${USAGE}`);
       process.exit(2);

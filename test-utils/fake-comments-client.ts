@@ -11,6 +11,7 @@ import type {
   RemoteReviewThreads,
   ReviewCommentsClient,
   SubmitReviewInput,
+  SubmittedReview,
 } from '@review-tool/github';
 
 /** In-memory GitHub PR with review threads; records every write. */
@@ -20,6 +21,8 @@ export class FakeCommentsClient implements ReviewCommentsClient {
   headSha = 'head';
   threads: ReviewThread[] = [];
   pending: PendingReviewInfo | null = null;
+  /** The viewer's last submitted review. */
+  lastReview: SubmittedReview | null = null;
   /** Pending reviews created through this client. */
   created: PendingReviewInfo[] = [];
   submitted: { reviewId: string | null; verdict: ReviewVerdict; body: string }[] = [];
@@ -46,6 +49,10 @@ export class FakeCommentsClient implements ReviewCommentsClient {
 
   async findPendingReview(): Promise<PendingReviewInfo | null> {
     return this.pending;
+  }
+
+  async lastSubmittedReview(): Promise<SubmittedReview | null> {
+    return this.lastReview;
   }
 
   async createPendingReview(_pr: PullRequestRef, pullRequestId: string, commitSha: string) {
