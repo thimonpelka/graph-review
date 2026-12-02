@@ -4,7 +4,7 @@ import { KeyLabel } from './KeyLabel.js';
 
 const SECTIONS: { title: string; matches(action: ActionDefinition): boolean }[] = [
   { title: 'Everywhere', matches: (a) => !a.contexts },
-  { title: 'File overview', matches: (a) => contextOf(a) === 'overview' },
+  { title: 'Overview (graph / files)', matches: (a) => contextOf(a) === 'overview' },
   { title: 'Commit picker', matches: (a) => contextOf(a) === 'picker' },
 ];
 

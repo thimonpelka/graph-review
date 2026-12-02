@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import type { GitRepository } from '@review-tool/git';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
@@ -48,5 +49,15 @@ export async function loadConfigAtRevision(
     return { config: parseConfig(text), source, error: null };
   } catch (error) {
     return { config: DEFAULT_CONFIG, source, error: (error as Error).message };
+  }
+}
+
+/** Loads a local config file (e.g. `--config`), overriding the one in the repository. */
+export async function loadConfigFile(path: string): Promise<LoadedConfig> {
+  const text = await readFile(path, 'utf8');
+  try {
+    return { config: parseConfig(text), source: path, error: null };
+  } catch (error) {
+    return { config: DEFAULT_CONFIG, source: path, error: (error as Error).message };
   }
 }

@@ -8,9 +8,10 @@ import type {
   ConflictInfo,
   PullRequestInfo,
 } from '../model/comparison.js';
-import type { FileDiff, FileDiffSummary } from '../model/diff.js';
+import type { FileCategory, FileDiff, FileDiffSummary } from '../model/diff.js';
+import type { Graph } from '../model/graph.js';
 
-export type FileCategory = 'source' | 'test' | 'generated';
+export type { FileCategory };
 
 export interface RepoInfo {
   /** Absolute path of the working tree root. */
@@ -127,6 +128,40 @@ export interface BlobResponse {
   truncated: boolean;
 }
 
+export interface GraphQuery {
+  changeSet: string;
+}
+
+export type GraphPhase = 'listing' | 'parsing' | 'resolving' | 'building';
+
+export interface GraphProgress {
+  changeSetId: string;
+  phase: GraphPhase;
+  done: number;
+  total: number;
+}
+
+export interface GraphStats {
+  /** Source files indexed at the head revision (plus changed files at the base revision). */
+  indexedFiles: number;
+  /** Files parsed in this run; the rest came from the analysis cache. */
+  parsedFiles: number;
+  symbols: number;
+  /** Resolved edges in the whole index, before pruning to the graph. */
+  resolvedEdges: number;
+  durationMs: number;
+}
+
+export interface GraphResponse {
+  changeSetId: string;
+  baseRev: string;
+  headRev: string;
+  graph: Graph;
+  stats: GraphStats;
+  /** Non-fatal problems, e.g. files skipped because they are too large. */
+  warnings: string[];
+}
+
 export interface ApiError {
   error: string;
   message: string;
@@ -144,6 +179,7 @@ export interface ApiEndpoints {
   'GET /api/files': { query: undefined; body: undefined; response: FileListResponse };
   'GET /api/files/diff': { query: FileDiffQuery; body: undefined; response: FileDiffResponse };
   'GET /api/blob': { query: BlobQuery; body: undefined; response: BlobResponse };
+  'GET /api/graph': { query: GraphQuery; body: undefined; response: GraphResponse };
 }
 
 export type ApiRoute = keyof ApiEndpoints;
@@ -154,4 +190,5 @@ export const EVENTS_PATH = '/api/events';
 export type ServerEvent =
   | { type: 'hello'; version: string }
   | { type: 'session-changed'; session: SessionInfo }
+  | { type: 'graph-progress'; progress: GraphProgress }
   | { type: 'error'; message: string };

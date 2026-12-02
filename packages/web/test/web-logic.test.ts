@@ -137,7 +137,9 @@ describe('keymap registry', () => {
 
   it('exposes every spec keybinding in the hints', () => {
     const registry = new KeymapRegistry(ACTIONS);
-    const keys = registry.hints('diff').flatMap((h) => h.action.keys);
+    const keys = (['overview', 'diff'] as const).flatMap((context) =>
+      registry.hints(context).flatMap((h) => h.action.keys),
+    );
     for (const k of ['j', 'k', 'n', 'v', 'c', 'ArrowLeft', 'ArrowRight', '?'])
       expect(keys).toContain(k);
   });

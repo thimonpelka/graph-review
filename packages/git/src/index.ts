@@ -6,4 +6,4 @@ export { computeDiffHash } from './diff-hash.js';
 export { parseUnifiedDiff } from './diff-parser.js';
 export { assertRevision, GitError, runGit, type GitResult, type GitRunOptions } from './exec.js';
 export { unquoteGitPath } from './quote.js';
-export { GitRepository, type BlobContent } from './repository.js';
+export { GitRepository, type BlobContent, type TreeEntry } from './repository.js';

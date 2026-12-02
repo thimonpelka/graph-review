@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { ComparisonSpec } from '@review-tool/core';
 
@@ -13,6 +14,7 @@ Options:
   --head <ref>      Head of the comparison (default: HEAD)
   --two-dot         Diff --base and --head directly instead of from their merge base
   --commits <list>  Commit selection; non-contiguous lists are combined
+  --config <file>   Use this config file instead of .review-tool.yml at the base revision
   --remote <name>   Remote to fetch missing PR refs from (default: origin)
   --port <number>   Port to listen on (default: random free port)
   --no-open         Do not open the browser
@@ -27,6 +29,7 @@ export interface CliOptions {
   open: boolean;
   remote: string;
   verbose: boolean;
+  configFile: string | null;
 }
 
 export type CliCommand =
@@ -51,6 +54,7 @@ export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
         'two-dot': { type: 'boolean', default: false },
         commits: { type: 'string' },
         remote: { type: 'string', default: 'origin' },
+        config: { type: 'string' },
         port: { type: 'string' },
         'no-open': { type: 'boolean', default: false },
         verbose: { type: 'boolean', default: false },
@@ -79,6 +83,7 @@ export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
       open: !values['no-open'],
       remote: values.remote,
       verbose: values.verbose,
+      configFile: values.config === undefined ? null : resolve(cwd, values.config),
     },
   };
 }

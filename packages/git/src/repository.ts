@@ -9,6 +9,13 @@ export interface BlobContent {
   content: Buffer;
 }
 
+export interface TreeEntry {
+  path: string;
+  oid: string;
+  mode: string;
+  size: number;
+}
+
 /** Read-only handle on a repository. Never writes the working tree, index or refs. */
 export class GitRepository {
   private readonly catFile: CatFileBatch;
@@ -91,10 +98,43 @@ export class GitRepository {
     };
   }
 
+  /** Reads a blob by object id; null if it does not exist or is not a blob. */
+  async readBlobById(oid: string): Promise<BlobContent | null> {
+    const object = await this.catFile.read(assertRevision(oid));
+    if (!object || object.type !== 'blob') return null;
+    return {
+      oid: object.oid,
+      size: object.size,
+      binary: looksBinary(object.content),
+      content: object.content,
+    };
+  }
+
   /** Reads a UTF-8 text file at a revision; null if missing or binary. */
   async readText(rev: string, path: string): Promise<string | null> {
     const blob = await this.readBlob(rev, path);
     return blob && !blob.binary ? blob.content.toString('utf8') : null;
+  }
+
+  /** Every blob (regular file or symlink) in a tree-ish, recursively, in git's path order. */
+  async listTree(rev: string): Promise<TreeEntry[]> {
+    const output = await this.run([
+      'ls-tree',
+      '-r',
+      '-z',
+      '-l',
+      '--full-tree',
+      assertRevision(rev),
+    ]);
+    const entries: TreeEntry[] = [];
+    for (const record of output.stdout.toString('utf8').split('\0')) {
+      const tab = record.indexOf('\t');
+      if (tab < 0) continue;
+      const [mode = '', type = '', oid = '', size = '0'] = record.slice(0, tab).split(/ +/);
+      if (type === 'blob')
+        entries.push({ path: record.slice(tab + 1), oid, mode, size: Number(size) });
+    }
+    return entries;
   }
 
   async hasCommit(oid: string): Promise<boolean> {

@@ -35,6 +35,19 @@ describe('GitRepository', () => {
     expect(await repo.readText('HEAD', 'src\\ünïcode name.ts')).toContain('hello');
   });
 
+  it('lists every blob of a tree with its oid, including unicode paths', async () => {
+    const entries = await repo.listTree('HEAD');
+    expect(entries.map((e) => e.path)).toEqual(['bin.dat', 'large.txt', 'src/ünïcode name.ts']);
+    const blob = await repo.readBlob('HEAD', 'src/ünïcode name.ts');
+    expect(entries[2]).toEqual({
+      path: 'src/ünïcode name.ts',
+      oid: blob?.oid,
+      mode: '100644',
+      size: blob?.size,
+    });
+    expect((await repo.readBlobById(blob?.oid ?? ''))?.content.toString('utf8')).toContain('hello');
+  });
+
   it('returns null for missing paths, directories and unknown revisions', async () => {
     expect(await repo.readBlob('HEAD', 'nope.txt')).toBeNull();
     expect(await repo.readBlob('HEAD', 'src')).toBeNull();

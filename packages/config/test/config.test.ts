@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ConfigError,
@@ -5,6 +7,7 @@ import {
   DEFAULT_CONFIG,
   FileClassifier,
   loadConfigAtRevision,
+  loadConfigFile,
   parseConfig,
 } from '@review-tool/config';
 import { GitRepository } from '@review-tool/git';
@@ -131,5 +134,17 @@ describe('loadConfigAtRevision', () => {
     const invalid = await loadConfigAtRevision(repo, broken);
     expect(invalid.config).toEqual(DEFAULT_CONFIG);
     expect(invalid.error).toMatch(/collapseThreshold/);
+  });
+
+  it('loads a local config file instead of the repository one', async () => {
+    const path = join(fixture.root, 'local.yml');
+    writeFileSync(path, 'contextDepth: 2\n');
+    expect(await loadConfigFile(path)).toEqual({
+      config: { ...DEFAULT_CONFIG, contextDepth: 2 },
+      source: path,
+      error: null,
+    });
+    writeFileSync(path, 'contextDepth: -1\n');
+    expect((await loadConfigFile(path)).error).toMatch(/contextDepth/);
   });
 });

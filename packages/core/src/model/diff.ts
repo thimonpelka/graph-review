@@ -1,6 +1,9 @@
 /** Status of a file between the two sides of a change set (mirrors git's A/D/M/R/C/T). */
 export type FileStatus = 'added' | 'deleted' | 'modified' | 'renamed' | 'copied' | 'type-changed';
 
+/** How a file is presented: regular source, a test, or generated code. */
+export type FileCategory = 'source' | 'test' | 'generated';
+
 export type DiffLineKind = 'context' | 'add' | 'del';
 
 export interface DiffLine {

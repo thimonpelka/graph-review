@@ -3,6 +3,7 @@ import type {
   CommitListQuery,
   ComparisonSpec,
   FileDiffQuery,
+  GraphQuery,
   SelectComparisonRequest,
 } from '@review-tool/core';
 import { z } from 'zod';
@@ -45,3 +46,5 @@ export const fileDiffQuerySchema: z.ZodType<FileDiffQuery> = z.object({
 });
 
 export const blobQuerySchema: z.ZodType<BlobQuery> = z.object({ rev: revision, path: repoPath });
+
+export const graphQuerySchema: z.ZodType<GraphQuery> = z.object({ changeSet: z.string().min(1) });

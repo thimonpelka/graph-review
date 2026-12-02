@@ -2,7 +2,7 @@ import { useKeymap, useKeymapVersion } from '../keymap/KeymapProvider.js';
 import { KeyLabel } from './KeyLabel.js';
 
 const CONTEXT_LABELS = {
-  overview: 'files',
+  overview: 'overview',
   diff: 'diff',
   picker: 'commits',
   help: 'help',

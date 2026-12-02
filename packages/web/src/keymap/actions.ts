@@ -64,22 +64,6 @@ export const ACTIONS = [
     hint: true,
   },
   {
-    id: 'graph.callers',
-    keys: ['ArrowLeft'],
-    label: 'callers',
-    description: 'Follow edges to callers (pans the graph)',
-    plannedFor: 'M2',
-    hint: true,
-  },
-  {
-    id: 'graph.callees',
-    keys: ['ArrowRight'],
-    label: 'callees',
-    description: 'Follow edges to callees (pans the graph)',
-    plannedFor: 'M2',
-    hint: true,
-  },
-  {
     id: 'picker.open',
     keys: ['p'],
     label: 'commits',
@@ -95,12 +79,28 @@ export const ACTIONS = [
     hint: true,
   },
 
-  // Overview (file list now, graph in M2)
+  // Overview (call graph or file list)
+  {
+    id: 'graph.callers',
+    keys: ['ArrowLeft'],
+    label: 'callers',
+    description: 'Go to the first caller of the selected symbol or file (pans the graph)',
+    contexts: ['overview'],
+    hint: true,
+  },
+  {
+    id: 'graph.callees',
+    keys: ['ArrowRight'],
+    label: 'callees',
+    description: 'Go to the first callee of the selected symbol or file (pans the graph)',
+    contexts: ['overview'],
+    hint: true,
+  },
   {
     id: 'overview.down',
     keys: ['ArrowDown'],
     label: 'select',
-    description: 'Select the next file',
+    description: 'Select the next file (graph: next card left to right)',
     contexts: ['overview'],
     hint: true,
   },
@@ -110,6 +110,14 @@ export const ACTIONS = [
     label: 'select',
     description: 'Select the previous file',
     contexts: ['overview'],
+  },
+  {
+    id: 'overview.toggleMode',
+    keys: ['g'],
+    label: 'graph/files',
+    description: 'Switch the overview between call graph and file list',
+    contexts: ['overview'],
+    hint: true,
   },
   {
     id: 'overview.open',

@@ -36,6 +36,7 @@ async function main(): Promise<number | null> {
     webRoot: webRoot(),
     remote: options.remote,
     logger: options.verbose,
+    ...(options.configFile ? { configFile: options.configFile } : {}),
   });
   const { scope, comparison } = server.session.info();
   const files = comparison.changeSets.reduce((sum, cs) => sum + cs.fileCount, 0);

@@ -4,8 +4,9 @@ Review git changes as a call graph in a local browser UI. The CLI starts a serve
 `127.0.0.1`, resolves the comparison (PR, branch range or any commit selection) and opens
 the browser. It never touches the working tree, the index or refs.
 
-Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M1** (scaffold, git layer
-with all comparison modes, config, server, CLI, UI shell with file list and diffs).
+Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M2** (call graph: tree-sitter
+analyzers for C# and TypeScript/TSX, Swagger bridge, cached symbol index, graph canvas) on top of
+M1 (git layer with all comparison modes, config, server, CLI, diff panel, keybindings).
 
 ## Requirements
 
@@ -34,9 +35,29 @@ npm link
 ```
 
 Options: `--repo` (default: cwd), `--pr`, `--base`/`--head` (three-dot; add `--two-dot`
-for a direct diff), `--commits`, `--remote` (default `origin`, used to fetch missing PR refs),
-`--port` (default: random free port), `--no-open`, `--verbose`. Press `?` in the UI for all
-keybindings.
+for a direct diff), `--commits`, `--config <file>` (use a local config instead of
+`.review-tool.yml` at the base revision), `--remote` (default `origin`, used to fetch missing PR
+refs), `--port` (default: random free port), `--no-open`, `--verbose`. Press `?` in the UI for
+all keybindings.
+
+### Call graph
+
+The left pane shows changed files as cards, laid out left to right by call depth: entry points
+(pages, endpoints without callers) first, callees further right, configured `layers` as column
+bands. Edges run from the calling symbol's row to the callee's row; solid = exact, dashed =
+likely / guess, purple = cross-language bridge (generated OpenAPI client → server endpoint).
+Unchanged files on short call paths between changed files are shown dashed; chains longer than
+`collapseThreshold` collapse into one "⋯ N files" card. Tests, unconnected generated files and
+files without connections sit in framed groups below the flow. Hover an edge or a symbol to
+highlight its whole chain; `←`/`→` follow callers/callees, `g` switches to the plain file list.
+
+The whole head revision is indexed (plus the base side of changed files), read straight from the
+object database. Analyses are cached per blob in `~/.review-tool/cache/analysis.sqlite`
+(`$REVIEW_TOOL_HOME` overrides `~/.review-tool`), so later runs only parse changed blobs.
+Resolution is name based (tree-sitter, no compiler): imports and tsconfig `paths`; C# usings,
+namespaces, receiver types of parameters / fields / locals, extension methods, base types,
+`class X : IFoo` and `AddScoped<IFoo, Foo>()`-style registrations; minimal-API `Map*` routes
+including statically known `Map*Group` prefixes.
 
 ### Comparison modes
 
@@ -61,17 +82,17 @@ npm run format
 
 npm workspaces, ESM, strict TypeScript with project references.
 
-| Package               | Responsibility                                                                                                                                                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@review-tool/core`   | Domain model (comparison, change sets, file diffs, commits, symbols, edges, graph, review state), analyzer plugin contract, and `protocol` (typed HTTP/WS API shared by server and web). Pure, no I/O. |
-| `@review-tool/git`    | git CLI wrapper (no shell, arg arrays), long-lived `cat-file --batch` reader, unified-diff parser, diff hashes, commit listing, all comparison modes.                                                  |
-| `@review-tool/config` | `.review-tool.yml` zod schema and defaults, loading from the base revision, glob matching, generated/test classification.                                                                              |
-| `@review-tool/github` | `gh` CLI access (PR metadata now; viewed-state sync and reviews in M3/M4).                                                                                                                             |
-| `@review-tool/server` | Fastify app: session = repo + comparison, REST endpoints, WebSocket push, static UI.                                                                                                                   |
-| `@review-tool/web`    | React + Vite UI: top bar with commit picker, swappable overview (file list now, graph in M2), diff panel, keymap registry with hint bar and help.                                                      |
-| `@review-tool/cli`    | `review-tool` binary.                                                                                                                                                                                  |
-
-`analyzers` and `store` from the design are added with M2 and M3.
+| Package                  | Responsibility                                                                                                                                                                                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@review-tool/core`      | Domain model (comparison, change sets, file diffs, commits, symbols, edges, graph, review state), analyzer plugin contract, graph building (hunks → symbols, context paths, collapse, groups, columns), and `protocol` (typed HTTP/WS API shared by server and web). Pure, no I/O. |
+| `@review-tool/store`     | SQLite (`node:sqlite`) with per-feature schema modules and a namespaced, compressed key/value cache table.                                                                                                                                                                         |
+| `@review-tool/analyzers` | tree-sitter host (`web-tree-sitter`, worker threads), C# and TypeScript/TSX plugins, Swagger bridge, and the project indexer with blob-keyed caching.                                                                                                                              |
+| `@review-tool/git`       | git CLI wrapper (no shell, arg arrays), long-lived `cat-file --batch` reader, unified-diff parser, diff hashes, commit listing, all comparison modes.                                                                                                                              |
+| `@review-tool/config`    | `.review-tool.yml` zod schema and defaults, loading from the base revision, glob matching, generated/test classification.                                                                                                                                                          |
+| `@review-tool/github`    | `gh` CLI access (PR metadata now; viewed-state sync and reviews in M3/M4).                                                                                                                                                                                                         |
+| `@review-tool/server`    | Fastify app: session = repo + comparison, REST endpoints, WebSocket push, static UI.                                                                                                                                                                                               |
+| `@review-tool/web`       | React + Vite UI: top bar with commit picker, call-graph canvas (React Flow, ELK layout in a worker) or file list, diff panel with calls / called-by, keymap registry with hint bar and help.                                                                                       |
+| `@review-tool/cli`       | `review-tool` binary.                                                                                                                                                                                                                                                              |
 
 ### Config
 

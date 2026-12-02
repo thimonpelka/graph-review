@@ -10,13 +10,21 @@ import type {
   FileDiffResponse,
   FileEntry,
   FileListResponse,
+  GraphProgress,
+  GraphResponse,
   PullRequestInfo,
   ScopeInfo,
   SelectComparisonRequest,
   SessionInfo,
 } from '@review-tool/core';
 import { summarizeFileDiff } from '@review-tool/core';
-import { FileClassifier, loadConfigAtRevision, type LoadedConfig } from '@review-tool/config';
+import type { ProjectIndexer } from '@review-tool/analyzers';
+import {
+  FileClassifier,
+  loadConfigAtRevision,
+  loadConfigFile,
+  type LoadedConfig,
+} from '@review-tool/config';
 import {
   listCommits,
   readCommits,
@@ -25,6 +33,7 @@ import {
   type GitRepository,
   type RefsSpec,
 } from '@review-tool/git';
+import { GraphBuilder } from './graph.js';
 import { resolvePullRequest } from './pull-request.js';
 
 export class NotFoundError extends Error {
@@ -37,6 +46,10 @@ export interface SessionOptions {
   remote: string;
   /** Larger blobs are returned without content. */
   maxBlobBytes: number;
+  /** Indexes revisions for the call graph. */
+  indexer: ProjectIndexer;
+  /** Local config file used instead of `.review-tool.yml` at the base revision. */
+  configFile?: string;
 }
 
 interface Scope {
@@ -48,18 +61,25 @@ interface Scope {
 }
 
 type Listener = (session: SessionInfo) => void;
+type ProgressListener = (progress: GraphProgress) => void;
 
 /** A review session: one repository plus the comparison being reviewed. */
 export class ReviewSession {
   private scope!: Scope;
   private comparison!: Comparison;
   private fileList: Promise<FileListResponse> | null = null;
+  private graphs = new Map<string, Promise<GraphResponse>>();
+  private graphAbort = new AbortController();
   private readonly listeners = new Set<Listener>();
+  private readonly progressListeners = new Set<ProgressListener>();
+  private readonly graphBuilder: GraphBuilder;
 
   private constructor(
     readonly repo: GitRepository,
     private readonly options: SessionOptions,
-  ) {}
+  ) {
+    this.graphBuilder = new GraphBuilder(repo, options.indexer);
+  }
 
   static async create(
     repo: GitRepository,
@@ -74,6 +94,12 @@ export class ReviewSession {
   onChange(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Graph indexing progress of the current comparison. */
+  onGraphProgress(listener: ProgressListener): () => void {
+    this.progressListeners.add(listener);
+    return () => this.progressListeners.delete(listener);
   }
 
   info(): SessionInfo {
@@ -112,6 +138,44 @@ export class ReviewSession {
     return this.fileList;
   }
 
+  /** The call graph of a change set; computed once per comparison, in the background. */
+  graph(changeSetId: string): Promise<GraphResponse> {
+    const changeSet = this.changeSet(changeSetId);
+    let graph = this.graphs.get(changeSet.id);
+    if (!graph) {
+      graph = this.computeGraph(changeSet, this.graphAbort.signal);
+      this.graphs.set(changeSet.id, graph);
+    }
+    return graph;
+  }
+
+  /** Stops background graph work (the session is shutting down). */
+  close(): void {
+    this.graphAbort.abort();
+  }
+
+  private async computeGraph(changeSet: ChangeSet, signal: AbortSignal): Promise<GraphResponse> {
+    const list = await this.files();
+    const categories = new Map(
+      list.changeSets
+        .find((cs) => cs.id === changeSet.id)
+        ?.files.map((f) => [f.path, f.category]) ?? [],
+    );
+    return this.graphBuilder.build({
+      changeSet,
+      config: this.scope.config.config,
+      classifier: this.scope.classifier,
+      categories,
+      signal,
+      onProgress: (phase, done, total) => {
+        if (signal.aborted) return;
+        for (const listener of this.progressListeners) {
+          listener({ changeSetId: changeSet.id, phase, done, total });
+        }
+      },
+    });
+  }
+
   async fileDiff(changeSetId: string, path: string): Promise<FileDiffResponse> {
     const changeSet = this.changeSet(changeSetId);
     const file = changeSet.files.find((f) => f.path === path);
@@ -146,7 +210,9 @@ export class ReviewSession {
       resolvable.kind === 'refs'
         ? await listCommits(this.repo, resolvable.base, comparison.headSha)
         : await readCommits(this.repo, comparison.commits);
-    const config = await loadConfigAtRevision(this.repo, comparison.baseSha);
+    const config = this.options.configFile
+      ? await loadConfigFile(this.options.configFile)
+      : await loadConfigAtRevision(this.repo, comparison.baseSha);
     const label = pullRequest ? `#${pullRequest.number} ${pullRequest.title}` : comparison.label;
     this.scope = {
       info: { spec, label, baseSha: comparison.baseSha, headSha: comparison.headSha, pullRequest },
@@ -169,6 +235,13 @@ export class ReviewSession {
   private setComparison(comparison: Comparison): void {
     this.comparison = comparison;
     this.fileList = null;
+    this.graphAbort.abort();
+    this.graphAbort = new AbortController();
+    this.graphs = new Map();
+    // Indexing can take seconds on a cold cache, so start before the UI asks.
+    for (const changeSet of comparison.changeSets) {
+      this.graph(changeSet.id).catch(() => undefined);
+    }
   }
 
   private coversScope(shas: readonly string[]): boolean {

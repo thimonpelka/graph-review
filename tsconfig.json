@@ -1,11 +1,29 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/core" },
-    { "path": "packages/git" },
-    { "path": "packages/config" },
-    { "path": "packages/github" },
-    { "path": "packages/server" },
-    { "path": "packages/cli" }
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/store"
+    },
+    {
+      "path": "packages/git"
+    },
+    {
+      "path": "packages/config"
+    },
+    {
+      "path": "packages/analyzers"
+    },
+    {
+      "path": "packages/github"
+    },
+    {
+      "path": "packages/server"
+    },
+    {
+      "path": "packages/cli"
+    }
   ]
 }

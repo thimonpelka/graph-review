@@ -5,6 +5,7 @@ import type {
   FileListResponse,
   SessionInfo,
 } from '@review-tool/core';
+import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
 import { GitRepository } from '@review-tool/git';
 import { createApp, ReviewSession } from '@review-tool/server';
 import type { FastifyInstance } from 'fastify';
@@ -47,7 +48,15 @@ describe('HTTP API', () => {
     const session = await ReviewSession.create(
       repo,
       { kind: 'refs', base: 'main', head: 'feature', mode: 'three-dot' },
-      { version: 'test', remote: 'origin', maxBlobBytes: 1024 },
+      {
+        version: 'test',
+        remote: 'origin',
+        maxBlobBytes: 1024,
+        indexer: new ProjectIndexer(
+          createDefaultAnalyzers(createAnalysisHost({ threads: 0 })),
+          null,
+        ),
+      },
     );
     app = await createApp({ session });
   });

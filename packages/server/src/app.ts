@@ -12,6 +12,7 @@ import {
   blobQuerySchema,
   commitListQuerySchema,
   fileDiffQuerySchema,
+  graphQuerySchema,
   selectComparisonSchema,
 } from './schemas.js';
 import { NotFoundError, type ReviewSession } from './session.js';
@@ -47,10 +48,14 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     const data = JSON.stringify(event);
     for (const socket of sockets) socket.send(data);
   };
-  const unsubscribe = session.onChange((info) =>
-    broadcast({ type: 'session-changed', session: info }),
-  );
-  app.addHook('onClose', async () => unsubscribe());
+  const unsubscribe = [
+    session.onChange((info) => broadcast({ type: 'session-changed', session: info })),
+    session.onGraphProgress((progress) => broadcast({ type: 'graph-progress', progress })),
+  ];
+  app.addHook('onClose', async () => {
+    for (const stop of unsubscribe) stop();
+    session.close();
+  });
 
   app.get(EVENTS_PATH, { websocket: true }, (socket) => {
     sockets.add(socket);
@@ -81,6 +86,11 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   app.get('/api/blob', async (request): Promise<Response<'GET /api/blob'>> => {
     const query = blobQuerySchema.parse(request.query);
     return session.blob(query.rev, query.path);
+  });
+
+  app.get('/api/graph', async (request): Promise<Response<'GET /api/graph'>> => {
+    const query = graphQuerySchema.parse(request.query);
+    return session.graph(query.changeSet);
   });
 
   await registerUi(app, options.webRoot);

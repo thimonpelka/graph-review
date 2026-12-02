@@ -22,6 +22,8 @@ export const configSchema = z.strictObject({
   layers: z.array(layerSchema).default([]),
   bridges: z.array(bridgeSchema).default([]),
   collapseThreshold: z.number().int().min(1).default(3),
+  /** Most unchanged files on a call path between two changed files for it to be shown. */
+  contextDepth: z.number().int().min(0).max(20).default(6),
 });
 
 export type ReviewToolConfig = z.infer<typeof configSchema>;

@@ -1,5 +1,8 @@
+import { join } from 'node:path';
+import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
 import type { ComparisonSpec } from '@review-tool/core';
 import { GitRepository } from '@review-tool/git';
+import { reviewToolHome, Store } from '@review-tool/store';
 import { createApp } from './app.js';
 import { ReviewSession } from './session.js';
 
@@ -12,6 +15,8 @@ export interface StartOptions {
   webRoot?: string;
   remote?: string;
   logger?: boolean;
+  /** Local config file instead of `.review-tool.yml` from the base revision. */
+  configFile?: string;
 }
 
 export interface RunningServer {
@@ -20,14 +25,29 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
+/** Analysis cache entries unused for this long are dropped on startup. */
+const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
 /** Opens the repository, resolves the comparison and listens on 127.0.0.1. */
 export async function startServer(options: StartOptions): Promise<RunningServer> {
   const repo = await GitRepository.open(options.repoPath);
+  const store = Store.open(join(reviewToolHome(), 'cache', 'analysis.sqlite'));
+  store.pruneCache(CACHE_MAX_AGE_MS);
+  const host = createAnalysisHost();
+  const indexer = new ProjectIndexer(createDefaultAnalyzers(host), store.cache('analysis'));
+  const dispose = async () => {
+    await indexer.dispose();
+    await host.dispose();
+    store.close();
+    await repo.dispose();
+  };
   try {
     const session = await ReviewSession.create(repo, options.spec, {
       version: options.version,
       remote: options.remote ?? 'origin',
       maxBlobBytes: 8 * 1024 * 1024,
+      indexer,
+      ...(options.configFile ? { configFile: options.configFile } : {}),
     });
     const app = await createApp({
       session,
@@ -42,11 +62,11 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
       session,
       async close() {
         await app.close();
-        await repo.dispose();
+        await dispose();
       },
     };
   } catch (error) {
-    await repo.dispose();
+    await dispose();
     throw error;
   }
 }

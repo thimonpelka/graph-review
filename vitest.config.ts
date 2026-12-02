@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 const packagesDir = fileURLToPath(new URL('./packages/', import.meta.url));
-const testedPackages = ['git', 'config', 'server', 'cli', 'web'];
+const testedPackages = ['core', 'store', 'git', 'config', 'analyzers', 'server', 'cli', 'web'];
 
 export default defineConfig({
   resolve: {
@@ -13,7 +13,7 @@ export default defineConfig({
         replacement: `${packagesDir}core/src/protocol/index.ts`,
       },
       {
-        find: /^@review-tool\/(core|git|config|github|server)$/,
+        find: /^@review-tool\/(core|store|git|config|analyzers|github|server)$/,
         replacement: `${packagesDir}$1/src/index.ts`,
       },
     ],

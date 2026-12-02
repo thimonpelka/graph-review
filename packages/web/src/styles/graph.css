@@ -1,0 +1,512 @@
+/* Call graph overview, cards and the detail panel's graph additions. */
+
+:root {
+  --edge-flow: #57606a;
+  --edge-bridge: #8250df;
+  --edge-weak: #b7c0c9;
+  --edge-test: #bf8700;
+  --edge-traced: #0969da;
+  --card-bg: #ffffff;
+  --card-context-bg: #f6f8fa;
+  --row-changed: #ddf4ff;
+  --row-added: #dafbe1;
+  --row-deleted: #ffebe9;
+  --frame-bg: rgba(175, 184, 193, 0.12);
+}
+
+:root[data-theme='dark'] {
+  --edge-flow: #8b949e;
+  --edge-bridge: #b48cff;
+  --edge-weak: #3d444d;
+  --edge-test: #d29922;
+  --edge-traced: #4493f8;
+  --card-bg: #151b23;
+  --card-context-bg: #0d1117;
+  --row-changed: #12263f;
+  --row-added: #0f2e1b;
+  --row-deleted: #3a1418;
+  --frame-bg: rgba(110, 118, 129, 0.1);
+}
+
+.pane--overview {
+  display: flex;
+  flex-direction: column;
+}
+
+.overview-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pane--overview > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.graph-overview {
+  position: relative;
+  height: 100%;
+}
+
+.graph-canvas {
+  height: 100%;
+}
+
+.graph-canvas .react-flow {
+  --xy-background-color: var(--bg);
+  --xy-node-border-radius: 8px;
+}
+
+.graph-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  color: var(--fg-muted);
+}
+
+.graph-status progress {
+  width: 240px;
+}
+
+.graph-legend {
+  position: absolute;
+  left: 56px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 10px;
+  font-size: 11px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  pointer-events: auto;
+}
+
+.legend::before {
+  content: '';
+  display: inline-block;
+  width: 22px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid var(--edge-flow);
+}
+
+.legend--likely::before {
+  border-top-style: dashed;
+}
+
+.legend--bridge::before {
+  border-top-color: var(--edge-bridge);
+}
+
+.legend--weak::before {
+  border-top-color: var(--edge-weak);
+}
+
+/* Cards: heights are fixed per part (see CARD in graph/model.ts) so ELK sizes match. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--card-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(31, 35, 40, 0.08);
+  font-size: 12px;
+  cursor: default;
+}
+
+.card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.card--context {
+  background: var(--card-context-bg);
+  border-style: dashed;
+}
+
+.card--generated .card__name {
+  color: var(--fg-muted);
+  font-style: italic;
+}
+
+.card__header {
+  flex: 0 0 48px;
+  height: 48px;
+  padding: 5px 8px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.card__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 20px;
+}
+
+.card__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.card__stats {
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.card__context {
+  font-size: 10px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--fg-muted);
+}
+
+.card__path {
+  height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  color: var(--fg-subtle);
+  font-size: 11px;
+}
+
+.card__layer {
+  direction: ltr;
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--bg-inset);
+  color: var(--fg-muted);
+}
+
+.card__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding-right: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.card__row:hover {
+  background: var(--bg-hover);
+}
+
+.card__row.is-modified {
+  background: var(--row-changed);
+}
+
+.card__row.is-added {
+  background: var(--row-added);
+}
+
+.card__row.is-deleted {
+  background: var(--row-deleted);
+}
+
+.card__row.is-deleted .card__symbol {
+  text-decoration: line-through;
+}
+
+.card__row.is-unchanged {
+  color: var(--fg-muted);
+}
+
+.card__row.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.card__toggle {
+  color: var(--fg-subtle);
+  font-size: 11px;
+  padding-left: 8px;
+}
+
+.card__symbol {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.card__row-stats {
+  display: flex;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.kind {
+  flex: 0 0 26px;
+  text-align: center;
+  font-size: 9.5px;
+  line-height: 15px;
+  border-radius: 3px;
+  background: var(--bg-inset);
+  color: var(--fg-muted);
+}
+
+.kind--class,
+.kind--record,
+.kind--struct {
+  color: #9a6700;
+}
+
+.kind--interface {
+  color: #1a7f37;
+}
+
+.kind--endpoint {
+  color: var(--edge-bridge);
+  font-weight: 600;
+}
+
+.kind--component,
+.kind--hook {
+  color: #0969da;
+}
+
+.card__preview {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 4px 8px;
+  border-top: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 16px;
+  overflow: hidden;
+}
+
+.card__preview div {
+  height: 16px;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+.card--chain {
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-style: dashed;
+  background: var(--card-context-bg);
+  cursor: pointer;
+}
+
+.card--chain:hover {
+  border-color: var(--accent);
+}
+
+.card__chain-title {
+  font-weight: 600;
+}
+
+.card__chain-names {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.frame {
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: var(--frame-bg);
+}
+
+.frame__label {
+  padding: 8px 16px;
+  font-weight: 600;
+  color: var(--fg-muted);
+}
+
+.react-flow__node-frame {
+  pointer-events: none;
+}
+
+/* Edges: solid = exact, dashed = likely / guess, purple = bridge. */
+
+.react-flow__edge.edge path.react-flow__edge-path {
+  stroke: var(--edge-flow);
+  stroke-width: 1.4;
+}
+
+.react-flow__edge.edge--likely path.react-flow__edge-path {
+  stroke-dasharray: 6 4;
+}
+
+.react-flow__edge.edge--guess path.react-flow__edge-path {
+  stroke-dasharray: 2 4;
+}
+
+.react-flow__edge.edge--bridge path.react-flow__edge-path {
+  stroke: var(--edge-bridge);
+  stroke-width: 2;
+}
+
+.react-flow__edge.edge--weak path.react-flow__edge-path {
+  stroke: var(--edge-weak);
+}
+
+.react-flow__edge.edge--test path.react-flow__edge-path {
+  stroke: var(--edge-test);
+  stroke-dasharray: 1 4;
+  opacity: 0.6;
+}
+
+/* Hovering an edge or symbol highlights its whole call chain. */
+
+.graph-canvas.is-tracing .react-flow__edge:not(.is-traced),
+.graph-canvas.is-tracing .react-flow__node-file:not(.is-traced),
+.graph-canvas.is-tracing .react-flow__node-chain:not(.is-traced) {
+  opacity: 0.25;
+}
+
+.graph-canvas.is-tracing .react-flow__edge.is-traced path.react-flow__edge-path {
+  stroke: var(--edge-traced);
+  stroke-width: 2.4;
+}
+
+.card__row.is-traced {
+  box-shadow: inset 3px 0 0 var(--edge-traced);
+}
+
+.minimap-flow {
+  fill: var(--accent);
+}
+
+.minimap-context {
+  fill: var(--border-strong);
+}
+
+.minimap-test,
+.minimap-generated,
+.minimap-unconnected {
+  fill: var(--fg-subtle);
+}
+
+.minimap-frame {
+  fill: transparent;
+  stroke: var(--border-strong);
+}
+
+/* Detail panel additions */
+
+.detail-panel__symbol {
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relations {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  max-height: 150px;
+  overflow: auto;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.relations h4 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+}
+
+.relations ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relation {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 1px 6px;
+  border: none;
+  background: none;
+  text-align: left;
+}
+
+.relation--likely,
+.relation--guess {
+  font-style: italic;
+}
+
+.relation__symbol {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relation__file {
+  margin-left: auto;
+  color: var(--fg-subtle);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.source-view {
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.source-view__line {
+  display: flex;
+  white-space: pre;
+}
+
+.source-view__line.is-marked {
+  background: var(--row-changed);
+}
+
+.source-view__number {
+  flex: 0 0 56px;
+  padding-right: 12px;
+  text-align: right;
+  color: var(--fg-subtle);
+  user-select: none;
+}

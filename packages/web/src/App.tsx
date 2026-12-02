@@ -1,24 +1,31 @@
-import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import type { Edge, EdgeEndpoint } from '@review-tool/core';
+import { useEffect, useMemo, useState } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
+import { useGraph } from './api/useGraph.js';
 import { useReviewSession } from './api/useReviewSession.js';
 import { CommitPicker } from './components/CommitPicker.js';
 import { DetailPanel } from './components/DetailPanel.js';
 import { HelpOverlay } from './components/HelpOverlay.js';
 import { HintBar } from './components/HintBar.js';
 import { FileListOverview } from './components/overview/FileListOverview.js';
-import type { OverviewProps } from './components/overview/types.js';
+import type { RelationItem, Relations } from './components/RelationList.js';
 import { TopBar } from './components/TopBar.js';
+import type { GraphFocus } from './graph/GraphCanvas.js';
+import { GraphOverview } from './graph/GraphOverview.js';
+import { GraphModel } from './graph/model.js';
 import { useAction, KeymapProvider } from './keymap/KeymapProvider.js';
 import type { KeyContext } from './keymap/registry.js';
-import { flattenGroups, groupFiles, stepFile, type FileRef } from './lib/file-groups.js';
+import { flattenGroups, groupFiles, sameFile, stepFile, type FileRef } from './lib/file-groups.js';
 import { usePersistentState } from './lib/usePersistentState.js';
 
 type Pane = 'overview' | 'diff';
 type Overlay = 'none' | 'picker' | 'help';
 type Theme = 'light' | 'dark';
+type OverviewMode = 'graph' | 'list';
 
-/** Left-hand overview; M2 replaces this with the graph canvas. */
-const Overview: ComponentType<OverviewProps> = FileListOverview;
+interface Selection extends FileRef {
+  symbolId: string | null;
+}
 
 const prefersDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
 
@@ -40,9 +47,36 @@ interface WorkspaceProps {
   setOverlay(overlay: Overlay): void;
 }
 
+function relationItems(
+  model: GraphModel,
+  edges: readonly Edge[],
+  end: 'from' | 'to',
+): RelationItem[] {
+  const seen = new Set<string>();
+  const items: RelationItem[] = [];
+  for (const edge of edges) {
+    const target: EdgeEndpoint = edge[end];
+    if (seen.has(target.symbolId)) continue;
+    seen.add(target.symbolId);
+    const symbol = model.symbol(target.symbolId);
+    items.push({
+      key: target.symbolId,
+      path: target.path,
+      symbolId: target.symbolId,
+      label: symbol?.name ?? target.symbolId,
+      file: target.path.slice(target.path.lastIndexOf('/') + 1),
+      kind: edge.kind,
+      confidence: edge.confidence,
+    });
+  }
+  return items;
+}
+
 function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
   const { session, files, loading, error, select } = useReviewSession();
-  const [selected, setSelected] = useState<FileRef | null>(null);
+  const [selected, setSelected] = useState<Selection | null>(null);
+  const [focus, setFocus] = useState<GraphFocus | null>(null);
+  const [overviewMode, setOverviewMode] = usePersistentState<OverviewMode>('overview', 'graph');
   const [mode, setMode] = usePersistentState<'split' | 'unified'>('diffMode', 'split');
   const [wrap, setWrap] = usePersistentState('diffWrap', false);
   const [theme, setTheme] = usePersistentState<Theme>('theme', prefersDark() ? 'dark' : 'light');
@@ -54,21 +88,62 @@ function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
   const changeSets = useMemo(() => (files ? groupFiles(files) : []), [files]);
   const order = useMemo(() => flattenGroups(changeSets), [changeSets]);
   const totalFiles = order.length;
+  const revision = session
+    ? session.comparison.changeSets.map((cs) => `${cs.id}:${cs.baseRev}..${cs.headRev}`).join(' ')
+    : null;
+  const graphChangeSetId =
+    (selected && changeSets.some((cs) => cs.id === selected.changeSetId)
+      ? selected.changeSetId
+      : null) ??
+    changeSets[0]?.id ??
+    null;
+  const graph = useGraph(overviewMode === 'graph' ? graphChangeSetId : null, revision);
+  const model = useMemo(() => (graph.data ? new GraphModel(graph.data.graph) : null), [graph.data]);
 
-  // Keep the selection valid when the comparison changes.
-  const current =
+  const firstFile = useMemo<Selection | null>(
+    () => (order[0] ? { ...order[0], symbolId: null } : null),
+    [order],
+  );
+  const inDiff = (ref: FileRef | null) => !!ref && order.some((f) => sameFile(f, ref));
+  // Keep the selection valid when the comparison changes; graph context files are valid too.
+  const current: Selection | null =
     selected &&
-    order.some((f) => f.changeSetId === selected.changeSetId && f.path === selected.path)
+    (inDiff(selected) ||
+      (selected.changeSetId === graphChangeSetId && !!model?.files.has(selected.path)))
       ? selected
-      : (order[0] ?? null);
+      : firstFile;
   const changeSet = changeSets.find((cs) => cs.id === current?.changeSetId) ?? null;
+  const symbol = current?.symbolId && model ? (model.symbol(current.symbolId) ?? null) : null;
+  const relations = useMemo<Relations | null>(() => {
+    if (!model || !current || !model.files.has(current.path)) return null;
+    return {
+      calls: relationItems(model, model.callees(current.path, current.symbolId), 'to'),
+      calledBy: relationItems(model, model.callers(current.path, current.symbolId), 'from'),
+    };
+  }, [model, current]);
 
-  const step = (delta: number) => setSelected(stepFile(order, current, delta));
-  useAction('file.next', () => step(1));
-  useAction('file.prev', () => step(-1));
-  useAction('overview.down', () => step(1));
-  useAction('overview.up', () => step(-1));
+  const selectPath = (path: string, symbolId: string | null) => {
+    if (graphChangeSetId) setSelected({ changeSetId: graphChangeSetId, path, symbolId });
+  };
+  const navigate = (path: string, symbolId: string | null) => {
+    selectPath(path, symbolId);
+    setFocus((previous) => ({ path, symbolId, seq: (previous?.seq ?? 0) + 1 }));
+  };
+  const stepList = (delta: number) => {
+    const next = stepFile(order, current, delta);
+    if (!next) return;
+    setSelected({ ...next, symbolId: null });
+    if (overviewMode === 'graph') navigate(next.path, null);
+  };
+
+  useAction('file.next', () => stepList(1));
+  useAction('file.prev', () => stepList(-1));
+  useAction('overview.down', () => stepList(1), overviewMode === 'list');
+  useAction('overview.up', () => stepList(-1), overviewMode === 'list');
   useAction('overview.open', () => setPane('diff'));
+  useAction('overview.toggleMode', () =>
+    setOverviewMode(overviewMode === 'graph' ? 'list' : 'graph'),
+  );
   useAction('focus.toggle', () => setPane(pane === 'overview' ? 'diff' : 'overview'));
   useAction('diff.toggleMode', () => setMode(mode === 'split' ? 'unified' : 'split'));
   useAction('diff.toggleWrap', () => setWrap(!wrap));
@@ -100,16 +175,62 @@ function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
         </div>
       )}
       <Group orientation="horizontal" className="workspace">
-        <Panel defaultSize="32" minSize={220} className="workspace__panel">
-          <div className="pane" onMouseDown={() => setPane('overview')}>
+        <Panel defaultSize="55" minSize={260} className="workspace__panel">
+          <div className="pane pane--overview" onMouseDown={() => setPane('overview')}>
+            <div className="overview-toolbar">
+              <div className="segmented" role="group" aria-label="Overview">
+                <button
+                  type="button"
+                  aria-pressed={overviewMode === 'graph'}
+                  onClick={() => setOverviewMode('graph')}
+                >
+                  Graph
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={overviewMode === 'list'}
+                  onClick={() => setOverviewMode('list')}
+                >
+                  Files
+                </button>
+              </div>
+              {overviewMode === 'graph' && changeSets.length > 1 && (
+                <select
+                  value={graphChangeSetId ?? ''}
+                  onChange={(event) => {
+                    const first = changeSets.find((cs) => cs.id === event.target.value);
+                    const ref = first && flattenGroups([first])[0];
+                    if (ref) setSelected({ ...ref, symbolId: null });
+                  }}
+                >
+                  {changeSets.map((cs) => (
+                    <option key={cs.id} value={cs.id}>
+                      {cs.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
             {files && files.changeSets.every((cs) => cs.files.length === 0) ? (
               <div className="notice">No changes in this comparison.</div>
+            ) : overviewMode === 'graph' ? (
+              <GraphOverview
+                model={model}
+                response={graph.data}
+                progress={graph.progress}
+                error={graph.error}
+                selection={current && current.changeSetId === graphChangeSetId ? current : null}
+                focus={focus}
+                theme={theme}
+                onSelect={selectPath}
+                onNavigate={navigate}
+              />
             ) : (
-              <Overview
+              <FileListOverview
                 changeSets={changeSets}
                 selected={current}
                 focused={pane === 'overview'}
-                onSelect={(ref) => setSelected(ref)}
+                onSelect={(ref) => setSelected({ ...ref, symbolId: null })}
               />
             )}
           </div>
@@ -119,12 +240,16 @@ function Workspace({ pane, setPane, overlay, setOverlay }: WorkspaceProps) {
           <div className="pane" onMouseDown={() => setPane('diff')}>
             <DetailPanel
               selected={current}
+              symbol={symbol}
               changeSet={changeSet}
+              inDiff={inDiff(current)}
+              relations={relations}
               focused={pane === 'diff'}
               mode={mode}
               wrap={wrap}
               theme={theme}
               onModeChange={setMode}
+              onNavigate={navigate}
             />
           </div>
         </Panel>

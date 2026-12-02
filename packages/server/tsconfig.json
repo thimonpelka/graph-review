@@ -7,9 +7,23 @@
   },
   "include": ["src"],
   "references": [
-    { "path": "../core" },
-    { "path": "../git" },
-    { "path": "../config" },
-    { "path": "../github" }
+    {
+      "path": "../core"
+    },
+    {
+      "path": "../store"
+    },
+    {
+      "path": "../git"
+    },
+    {
+      "path": "../config"
+    },
+    {
+      "path": "../analyzers"
+    },
+    {
+      "path": "../github"
+    }
   ]
 }

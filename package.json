@@ -9,8 +9,10 @@
   },
   "workspaces": [
     "packages/core",
+    "packages/store",
     "packages/git",
     "packages/config",
+    "packages/analyzers",
     "packages/github",
     "packages/server",
     "packages/web",

@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseCliArgs, parseCommits, UsageError } from '../src/args.js';
 
@@ -16,6 +17,7 @@ describe('parseCliArgs', () => {
       open: true,
       remote: 'origin',
       verbose: false,
+      configFile: null,
     });
     expect(run('--pr', '#12', '--repo', 'C:\\r', '--port', '8080', '--no-open')).toMatchObject({
       repo: 'C:\\r',
@@ -23,6 +25,12 @@ describe('parseCliArgs', () => {
       port: 8080,
       open: false,
     });
+  });
+
+  it('resolves --config against the working directory', () => {
+    expect(run('--pr', '1', '--config', 'review.yml').configFile).toBe(
+      resolve('/work', 'review.yml'),
+    );
   });
 
   it('parses base/head comparisons', () => {

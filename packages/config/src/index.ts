@@ -10,6 +10,7 @@ export {
   CONFIG_FILE,
   ConfigError,
   loadConfigAtRevision,
+  loadConfigFile,
   parseConfig,
   type LoadedConfig,
 } from './load.js';
