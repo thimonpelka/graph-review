@@ -1,5 +1,5 @@
-import type { FileCommentCounts } from '@review-tool/core/comments';
-import type { FileEntry, FileReview } from '@review-tool/core/protocol';
+import type { FileCommentCounts } from '@graph-review/core/comments';
+import type { FileEntry, FileReview } from '@graph-review/core/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { sameFile } from '../../lib/file-groups.js';
 import { reviewOf } from '../../lib/review.js';

@@ -4,7 +4,7 @@ import {
   ProjectIndexer,
   type AnalysisCache,
   type SourceFile,
-} from '@review-tool/analyzers';
+} from '@graph-review/analyzers';
 import type { CachedAnalysis } from '../src/analysis-codec.js';
 import { describe, expect, it } from 'vitest';
 

@@ -1,4 +1,4 @@
-import type { ReviewComment, ReviewThread } from '@review-tool/core/comments';
+import type { ReviewComment, ReviewThread } from '@graph-review/core/comments';
 import { useState } from 'react';
 import { anchorLabel, threadLabel, type LineItems } from '../../lib/comments.js';
 import { draftKey, type Draft } from '../../lib/drafts.js';

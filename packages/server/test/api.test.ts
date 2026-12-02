@@ -6,11 +6,15 @@ import type {
   ReviewStateResponse,
   ServerEvent,
   SessionInfo,
-} from '@review-tool/core';
-import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
-import { GitRepository } from '@review-tool/git';
-import { createApp, LocalGraphService, ReviewSession } from '@review-tool/server';
-import { REVIEW_SCHEMA, Store } from '@review-tool/store';
+} from '@graph-review/core';
+import {
+  createAnalysisHost,
+  createDefaultAnalyzers,
+  ProjectIndexer,
+} from '@graph-review/analyzers';
+import { GitRepository } from '@graph-review/git';
+import { createApp, LocalGraphService, ReviewSession } from '@graph-review/server';
+import { REVIEW_SCHEMA, Store } from '@graph-review/store';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FixtureRepo } from '../../../test-utils/fixture-repo.js';
@@ -33,7 +37,7 @@ describe('HTTP API', () => {
   beforeAll(async () => {
     fixture = FixtureRepo.create();
     fixture
-      .write('.review-tool.yml', 'tests: ["**/*.check.ts"]\n')
+      .write('.graph-review.yml', 'tests: ["**/*.check.ts"]\n')
       .write('src/a.ts', 'export const a = 1;\n')
       .write('src/b.ts', 'export const b = 1;\n');
     sha.base = fixture.commit('base');
@@ -85,7 +89,7 @@ describe('HTTP API', () => {
       deletions: 2,
     });
     expect(session.config).toEqual({
-      source: `${session.scope.baseSha}:.review-tool.yml`,
+      source: `${session.scope.baseSha}:.graph-review.yml`,
       error: null,
     });
   });

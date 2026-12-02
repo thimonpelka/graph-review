@@ -3,12 +3,16 @@ import type {
   CommentsStateResponse,
   PublishedResponse,
   ServerEvent,
-} from '@review-tool/core';
-import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
-import { GitRepository } from '@review-tool/git';
-import { ReadOnlyReviewCommentsClient } from '@review-tool/github';
-import { createApp, LocalGraphService, ReviewSession } from '@review-tool/server';
-import { REVIEW_SCHEMA, Store } from '@review-tool/store';
+} from '@graph-review/core';
+import {
+  createAnalysisHost,
+  createDefaultAnalyzers,
+  ProjectIndexer,
+} from '@graph-review/analyzers';
+import { GitRepository } from '@graph-review/git';
+import { ReadOnlyReviewCommentsClient } from '@graph-review/github';
+import { createApp, LocalGraphService, ReviewSession } from '@graph-review/server';
+import { REVIEW_SCHEMA, Store } from '@graph-review/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeCommentsClient } from '../../../test-utils/fake-comments-client.js';
 import { FixtureRepo } from '../../../test-utils/fixture-repo.js';

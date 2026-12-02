@@ -1,4 +1,4 @@
-import type { ViewedMark } from '@review-tool/core';
+import type { ViewedMark } from '@graph-review/core';
 import type { SchemaModule, Store } from './store.js';
 
 export const REVIEW_SCHEMA: SchemaModule = {

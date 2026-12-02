@@ -6,7 +6,7 @@ import type {
   ProjectContext,
   Reference,
   SymbolIndex,
-} from '@review-tool/core';
+} from '@graph-review/core';
 import type { AnalysisHost } from '../host.js';
 import { ModuleResolver } from './modules.js';
 import { ScriptResolver } from './resolve.js';

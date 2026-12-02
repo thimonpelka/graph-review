@@ -1,4 +1,4 @@
-import type { CommitInfo } from '@review-tool/core';
+import type { CommitInfo } from '@graph-review/core';
 import { assertRevision } from './exec.js';
 import type { GitRepository } from './repository.js';
 

@@ -1,5 +1,5 @@
-import type { FileReview, ReviewStateResponse } from '@review-tool/core/protocol';
-import { countReviewed, needsReview, type ReviewCounter } from '@review-tool/core/review';
+import type { FileReview, ReviewStateResponse } from '@graph-review/core/protocol';
+import { countReviewed, needsReview, type ReviewCounter } from '@graph-review/core/review';
 import { sameFile, type ChangeSetGroups, type FileRef } from './file-groups.js';
 
 export function reviewOf(

@@ -1,4 +1,4 @@
-import type { FileDiff } from '@review-tool/core';
+import type { FileDiff } from '@graph-review/core';
 
 /** Line endings are normalized for display; CR-only changes still show as changed lines. */
 function display(text: string): string {

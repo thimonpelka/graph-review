@@ -633,6 +633,16 @@ a.top-bar__scope:hover {
   gap: 5px;
 }
 
+.hint__keys {
+  display: inline-flex;
+  align-items: center;
+}
+
+.key-sep {
+  padding: 0 2px;
+  color: var(--fg-muted);
+}
+
 .hint.is-unavailable,
 .is-unavailable {
   opacity: 0.45;

@@ -1,6 +1,6 @@
-import type { CommitInfo, LastReviewResponse } from '@review-tool/core';
-import { patchIds, type GitRepository } from '@review-tool/git';
-import type { SubmittedReview } from '@review-tool/github';
+import type { CommitInfo, LastReviewResponse } from '@graph-review/core';
+import { patchIds, type GitRepository } from '@graph-review/git';
+import type { SubmittedReview } from '@graph-review/github';
 
 export interface SinceReviewInput {
   repo: GitRepository;

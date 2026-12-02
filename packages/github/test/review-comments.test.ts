@@ -4,7 +4,7 @@ import {
   GitHubWritesDisabledError,
   ReadOnlyReviewCommentsClient,
   type PullRequestRef,
-} from '@review-tool/github';
+} from '@graph-review/github';
 import { describe, expect, it } from 'vitest';
 
 const pr: PullRequestRef = { host: 'github.com', owner: 'acme', name: 'app', number: 7 };

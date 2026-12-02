@@ -101,7 +101,7 @@ public static class OrderEndpoints
 export function createGraphFixture(): GraphFixture {
   const repo = FixtureRepo.create();
   repo
-    .write('.review-tool.yml', CONFIG)
+    .write('.graph-review.yml', CONFIG)
     .write(
       'web/tsconfig.json',
       '{\n  // comments are allowed\n  "compilerOptions": { "paths": { "@/*": ["./src/*"] } },\n}\n',

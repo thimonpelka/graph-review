@@ -4,8 +4,8 @@ import type {
   Reference,
   ReferenceKind,
   SymbolKind,
-} from '@review-tool/core';
-import { moduleSymbolId } from '@review-tool/core';
+} from '@graph-review/core';
+import { moduleSymbolId } from '@graph-review/core';
 import type { Node } from 'web-tree-sitter';
 import { joinRoute } from '../routes.js';
 import { basename, compactText, IdAllocator, rangeOf } from '../tree-sitter/syntax.js';

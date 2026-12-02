@@ -10,13 +10,13 @@ import type {
   ReviewSyncStatus,
   ReviewThread,
   SubmitReviewRequest,
-} from '@review-tool/core';
-import { lineAnchorError, permalink, permalinkCommentBody } from '@review-tool/core';
+} from '@graph-review/core';
+import { lineAnchorError, permalink, permalinkCommentBody } from '@graph-review/core';
 import type {
   PullRequestRef,
   RemoteReviewThreads,
   ReviewCommentsClient,
-} from '@review-tool/github';
+} from '@graph-review/github';
 import { BadRequestError, NotFoundError } from './errors.js';
 
 export interface CommentsTrackerOptions {

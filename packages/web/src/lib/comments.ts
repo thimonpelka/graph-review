@@ -1,5 +1,5 @@
-import type { FileDiff } from '@review-tool/core';
-import type { CommentsStateResponse } from '@review-tool/core/protocol';
+import type { FileDiff } from '@graph-review/core';
+import type { CommentsStateResponse } from '@graph-review/core/protocol';
 import {
   anchorFromPicks,
   isDraftComment,
@@ -8,7 +8,7 @@ import {
   type LineAnchor,
   type LinePick,
   type ReviewThread,
-} from '@review-tool/core/comments';
+} from '@graph-review/core/comments';
 import type { Draft, DraftTarget } from './drafts.js';
 
 export interface LineRange {

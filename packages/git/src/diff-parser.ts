@@ -1,4 +1,4 @@
-import type { DiffLine, FileDiff, FileStatus, Hunk } from '@review-tool/core';
+import type { DiffLine, FileDiff, FileStatus, Hunk } from '@graph-review/core';
 import { computeDiffHash } from './diff-hash.js';
 import { unquoteGitPath } from './quote.js';
 

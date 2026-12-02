@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Store } from '@review-tool/store';
+import { Store } from '@graph-review/store';
 import { afterEach, describe, expect, it } from 'vitest';
 
 describe('Store', () => {
@@ -41,7 +41,7 @@ describe('Store', () => {
   });
 
   it('applies module migrations once and persists across opens', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'review-tool-store-'));
+    const dir = mkdtempSync(join(tmpdir(), 'graph-review-store-'));
     dirs.push(dir);
     const path = join(dir, 'nested', 'state.sqlite');
     let runs = 0;

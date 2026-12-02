@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { GitRepository, listCommits, readCommits, resolveComparison } from '@review-tool/git';
+import { GitRepository, listCommits, readCommits, resolveComparison } from '@graph-review/git';
 import { FixtureRepo } from '../../../test-utils/fixture-repo.js';
 
 /**

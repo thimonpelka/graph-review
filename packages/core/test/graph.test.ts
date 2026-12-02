@@ -11,7 +11,7 @@ import {
   type FileDiff,
   type GraphBuildInput,
   type PathInfo,
-} from '@review-tool/core';
+} from '@graph-review/core';
 import { describe, expect, it } from 'vitest';
 
 function symbol(path: string, name: string, startLine = 1, endLine = 3): CodeSymbol {

@@ -5,8 +5,8 @@ import {
   suggestConfig,
   suggestConfigAt,
   type ConfigSuggestion,
-} from '@review-tool/config';
-import { GitRepository } from '@review-tool/git';
+} from '@graph-review/config';
+import { GitRepository } from '@graph-review/git';
 import { FixtureRepo } from '../../../test-utils/fixture-repo.js';
 
 const OPENAPI = `/**
@@ -63,10 +63,8 @@ describe('suggestConfig', () => {
 
   it('suggests only patterns that match files beyond the built-in defaults', () => {
     expect(suggestion.fileCount).toBe(24);
-    expect(suggestion.generated).toEqual([
-      { pattern: '**/Generated/**', files: 1 },
-      { pattern: '**/*.module.scss.d.ts', files: 1 },
-    ]);
+    // `api/Models/Generated/` is covered by the case-insensitive default `generated/`.
+    expect(suggestion.generated).toEqual([{ pattern: '**/*.module.scss.d.ts', files: 1 }]);
     expect(suggestion.tests).toEqual([{ pattern: '**/*.Test/**', files: 1 }]);
   });
 
@@ -89,11 +87,12 @@ describe('suggestConfig', () => {
 
   it('renders commented YAML that parses as a valid config', () => {
     const yaml = renderConfigSuggestion(suggestion);
-    expect(yaml).toMatch(/^# Suggested by `review-tool init` from 24 files/);
-    expect(yaml).toContain('  - "**/Generated/**"  # 1 file\n');
+    expect(yaml).toMatch(/^# Suggested by `graph-review init` from 24 files/);
+    expect(yaml).toContain('  - "**/*.module.scss.d.ts"  # 1 file\n');
+    expect(yaml).not.toContain('**/Generated/**');
     expect(parseConfig(yaml)).toEqual({
       useDefaultPatterns: true,
-      generated: ['**/Generated/**', '**/*.module.scss.d.ts'],
+      generated: ['**/*.module.scss.d.ts'],
       tests: ['**/*.Test/**'],
       entryPoints: ['web/app/routes/**/page.tsx', 'api/Endpoints/*Endpoints.cs'],
       layers: [
@@ -119,6 +118,22 @@ describe('suggestConfig', () => {
       layers: [],
       bridges: [],
     });
+  });
+
+  it('does not suggest generated directories or names the defaults cover in any casing', async () => {
+    const paths = [
+      'a/Generated/A.cs',
+      'b/GENERATED/B.cs',
+      'c/__Generated__/C.ts',
+      'd/Models/Order.Generated.cs',
+      'e/_generated/E.ts',
+      'f/Form.Designer.cs',
+    ];
+    const result = await suggestConfig(
+      paths.map((path) => ({ path, size: 1 })),
+      () => Promise.resolve(null),
+    );
+    expect(result.generated).toEqual([{ pattern: '**/_generated/**', files: 1 }]);
   });
 
   it('narrows entry points to the directory most of them share', async () => {

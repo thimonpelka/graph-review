@@ -1,6 +1,6 @@
-import type { Comparison, FileDiff, RemoteViewedState } from '@review-tool/core';
-import { GitHubApiError, type ViewedStateClient } from '@review-tool/github';
-import { REVIEW_SCHEMA, ReviewStateTable, Store } from '@review-tool/store';
+import type { Comparison, FileDiff, RemoteViewedState } from '@graph-review/core';
+import { GitHubApiError, type ViewedStateClient } from '@graph-review/github';
+import { REVIEW_SCHEMA, ReviewStateTable, Store } from '@graph-review/store';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ReviewTracker } from '../src/review.js';
 

@@ -10,6 +10,7 @@
     { "path": "../core" },
     { "path": "../config" },
     { "path": "../git" },
-    { "path": "../server" }
+    { "path": "../server" },
+    { "path": "../store" }
   ]
 }

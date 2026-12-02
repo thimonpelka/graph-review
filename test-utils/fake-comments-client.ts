@@ -3,8 +3,8 @@ import type {
   ReviewComment,
   ReviewThread,
   ReviewVerdict,
-} from '@review-tool/core';
-import { GitHubApiError } from '@review-tool/github';
+} from '@graph-review/core';
+import { GitHubApiError } from '@graph-review/github';
 import type {
   NewThread,
   PullRequestRef,
@@ -12,7 +12,7 @@ import type {
   ReviewCommentsClient,
   SubmitReviewInput,
   SubmittedReview,
-} from '@review-tool/github';
+} from '@graph-review/github';
 
 /** In-memory GitHub PR with review threads; records every write. */
 export class FakeCommentsClient implements ReviewCommentsClient {

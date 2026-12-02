@@ -2,7 +2,7 @@ import type {
   FileListResponse,
   SelectComparisonRequest,
   SessionInfo,
-} from '@review-tool/core/protocol';
+} from '@graph-review/core/protocol';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './client.js';
 import { subscribeToEvents } from './events.js';

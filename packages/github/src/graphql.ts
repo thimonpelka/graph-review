@@ -79,7 +79,7 @@ export class GitHubGraphQL {
         headers: {
           authorization: `bearer ${token}`,
           'content-type': 'application/json',
-          'user-agent': 'review-tool',
+          'user-agent': 'graph-review',
         },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),

@@ -1,15 +1,19 @@
-import type { LastReviewResponse, ReviewStateResponse, SessionInfo } from '@review-tool/core';
-import { GitRepository, listCommits } from '@review-tool/git';
-import type { SubmittedReview } from '@review-tool/github';
+import type { LastReviewResponse, ReviewStateResponse, SessionInfo } from '@graph-review/core';
+import { GitRepository, listCommits } from '@graph-review/git';
+import type { SubmittedReview } from '@graph-review/github';
 import {
   commitsSinceReview,
   createApp,
   LocalGraphService,
   ReviewSession,
   type ResolvedPullRequest,
-} from '@review-tool/server';
-import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
-import { REVIEW_SCHEMA, Store } from '@review-tool/store';
+} from '@graph-review/server';
+import {
+  createAnalysisHost,
+  createDefaultAnalyzers,
+  ProjectIndexer,
+} from '@graph-review/analyzers';
+import { REVIEW_SCHEMA, Store } from '@graph-review/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeCommentsClient } from '../../../test-utils/fake-comments-client.js';
 import { FixtureRepo } from '../../../test-utils/fixture-repo.js';

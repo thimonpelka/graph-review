@@ -1,4 +1,4 @@
-import type { ReviewStateResponse } from '@review-tool/core/protocol';
+import type { ReviewStateResponse } from '@graph-review/core/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { withSymbolChecked, withViewed } from '../lib/review.js';
 import type { FileRef } from '../lib/file-groups.js';

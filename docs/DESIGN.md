@@ -1,4 +1,4 @@
-# review-tool — Design
+# graph-review — Design
 
 A local CLI + browser UI for reviewing code changes as a **call graph** instead of GitHub's flat file list.
 Developed against a large C#/.NET + TypeScript/React monorepo (PRs of 100+ files touching backend and frontend). Must work on any git repo.
@@ -8,10 +8,10 @@ This is a long-lived tool, not a prototype: clear package boundaries, typed cont
 ## Usage
 
 ```
-review-tool [--repo <path>] --pr <number>
-review-tool [--repo <path>] --base <ref> --head <ref>
-review-tool [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b>
-review-tool init            # write a suggested .review-tool.yml
+graph-review [--repo <path>] --pr <number>
+graph-review [--repo <path>] --base <ref> --head <ref>
+graph-review [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b>
+graph-review init            # write a suggested .graph-review.yml
 ```
 Starts a local HTTP + WebSocket server on 127.0.0.1 and opens the browser. Never touches the working tree.
 
@@ -23,7 +23,7 @@ Starts a local HTTP + WebSocket server on 127.0.0.1 and opens the browser. Never
 - Graph layout: ELK.js (layered, left→right). Graph rendering: React Flow (or equivalent).
 - Diff rendering: `@git-diff-view/react` or Monaco diff editor.
 - GitHub: auth token from `gh auth token`; REST + GraphQL.
-- Local state: SQLite (`better-sqlite3` or `node:sqlite`) in `~/.review-tool/`.
+- Local state: SQLite (`better-sqlite3` or `node:sqlite`) in `~/.graph-review/`.
 
 ## Packages
 
@@ -31,13 +31,13 @@ Starts a local HTTP + WebSocket server on 127.0.0.1 and opens the browser. Never
 packages/
   core/        domain model (ChangeSet, FileDiff, Symbol, Edge, Graph, ReviewState), analyzer plugin interface, graph building/pruning — pure, no I/O
   git/         ref resolution, diff for every comparison mode, read file-at-revision (git show / cat-file --batch), commit listing
-  config/      .review-tool.yml schema (zod), defaults, loading from base revision
+  config/      .graph-review.yml schema (zod), defaults, loading from base revision
   analyzers/   tree-sitter host + csharp/, typescript/, bridge-swagger/; symbol index cache keyed by blob sha
   github/      PR metadata, viewed-state sync, pending reviews, threads
   store/       SQLite persistence for local review state + caches
   server/      HTTP/WS API, orchestration (session = repo + comparison)
   web/         React UI
-  cli/         `review-tool` entry
+  cli/         `graph-review` entry
 ```
 Dependency direction: `core` ← everything; `server` composes; `web` only talks to `server` via a typed API contract shared from `core` (or a `protocol` module in core).
 
@@ -94,7 +94,7 @@ Merge commits that bring the base branch in are hidden by default.
 - Existing threads shown inline; reply, resolve/unresolve; outdated threads listed per file.
 - Refresh on open, on demand, and every 60 s.
 
-## Config: `.review-tool.yml` (committed in the reviewed repo, read from the **base** revision)
+## Config: `.graph-review.yml` (committed in the reviewed repo, read from the **base** revision)
 
 ```yaml
 generated: ["apps/shop-web/generated/**", "**/*.module.scss.d.ts"]

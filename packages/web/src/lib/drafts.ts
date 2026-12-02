@@ -1,5 +1,5 @@
-import type { CodeReference } from '@review-tool/core/protocol';
-import type { LineAnchor } from '@review-tool/core/comments';
+import type { CodeReference } from '@graph-review/core/protocol';
+import type { LineAnchor } from '@graph-review/core/comments';
 
 /** What a comment being typed will become once it is sent. */
 export type DraftTarget =

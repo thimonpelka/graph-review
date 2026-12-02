@@ -1,4 +1,4 @@
-import type { CodeSymbol, Edge, FileNode, Graph } from '@review-tool/core';
+import type { CodeSymbol, Edge, FileNode, Graph } from '@graph-review/core';
 import { describe, expect, it } from 'vitest';
 import { CARD, GraphModel, rowOffset, viewGraph, type FileCard } from '../src/graph/model.js';
 

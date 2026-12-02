@@ -1,4 +1,4 @@
-import type { PullRequestInfo, RemoteViewedState } from '@review-tool/core';
+import type { PullRequestInfo, RemoteViewedState } from '@graph-review/core';
 import { GhError } from './gh.js';
 import { GitHubGraphQL, type GraphQLClientOptions } from './graphql.js';
 

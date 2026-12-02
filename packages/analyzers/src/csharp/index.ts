@@ -5,7 +5,7 @@ import type {
   LanguageAnalyzer,
   Reference,
   SymbolIndex,
-} from '@review-tool/core';
+} from '@graph-review/core';
 import type { AnalysisHost } from '../host.js';
 import { CSharpResolver } from './resolve.js';
 

@@ -1,5 +1,5 @@
-import type { PullRequestInfo } from '@review-tool/core';
-import { GitHubApiError, GitHubViewedStateClient, pullRequestRef } from '@review-tool/github';
+import type { PullRequestInfo } from '@graph-review/core';
+import { GitHubApiError, GitHubViewedStateClient, pullRequestRef } from '@graph-review/github';
 import { describe, expect, it } from 'vitest';
 
 const pr: PullRequestInfo = {

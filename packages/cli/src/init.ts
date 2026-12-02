@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CONFIG_FILE, renderConfigSuggestion, suggestConfigAt } from '@review-tool/config';
-import { GitRepository } from '@review-tool/git';
+import { CONFIG_FILE, renderConfigSuggestion, suggestConfigAt } from '@graph-review/config';
+import { GitRepository } from '@graph-review/git';
 import type { InitOptions } from './args.js';
 
 export type InitResult = { kind: 'printed'; text: string } | { kind: 'written'; path: string };

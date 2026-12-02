@@ -1,8 +1,8 @@
-import type { FileDiff } from '@review-tool/core';
-import type { FileListResponse } from '@review-tool/core/protocol';
+import type { FileDiff } from '@graph-review/core';
+import type { FileListResponse } from '@graph-review/core/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { ACTIONS } from '../src/keymap/actions.js';
-import { KeymapRegistry, normalizeKey } from '../src/keymap/registry.js';
+import { keysIn, KeymapRegistry, normalizeKey } from '../src/keymap/registry.js';
 import { toUnifiedDiffText } from '../src/lib/diff-text.js';
 import { flattenGroups, groupFiles, stepFile } from '../src/lib/file-groups.js';
 import {
@@ -114,7 +114,7 @@ describe('keymap registry', () => {
     expect(registry.resolve('ArrowDown', 'overview')?.id).toBe('overview.down');
     expect(registry.resolve('ArrowDown', 'picker')?.id).toBe('picker.down');
     expect(registry.resolve('j', 'diff')?.id).toBe('hunk.next');
-    expect(registry.resolve('j', 'picker')).toBeUndefined();
+    expect(registry.resolve('n', 'picker')).toBeUndefined();
     expect(registry.resolve('?', 'help')?.id).toBe('help.close');
     expect(registry.resolve('Escape', 'finish')?.id).toBe('finish.close');
     expect(registry.resolve('c', 'editor')).toBeUndefined();
@@ -148,9 +148,97 @@ describe('keymap registry', () => {
   it('exposes every spec keybinding in the hints', () => {
     const registry = new KeymapRegistry(ACTIONS);
     const keys = (['overview', 'diff'] as const).flatMap((context) =>
-      registry.hints(context).flatMap((h) => h.action.keys),
+      registry.hints(context).flatMap((h) => h.keys.flat()),
     );
-    for (const k of ['j', 'k', 'n', 'v', 'c', 'f', 'ArrowLeft', 'ArrowRight', '?'])
+    for (const k of ['j', 'k', 'J', 'K', 'n', 'v', 'c', 'f', 'ArrowLeft', 'h', 'l', '?'])
       expect(keys).toContain(k);
+  });
+
+  it('binds the vim key next to every arrow key', () => {
+    const vim: Record<string, string> = {
+      ArrowLeft: 'h',
+      ArrowDown: 'j',
+      ArrowUp: 'k',
+      ArrowRight: 'l',
+      'Shift+ArrowLeft': 'H',
+      'Shift+ArrowDown': 'J',
+      'Shift+ArrowUp': 'K',
+      'Shift+ArrowRight': 'L',
+    };
+    const contexts = ['overview', 'diff', 'picker', 'help', 'finish', 'editor'] as const;
+    const registry = new KeymapRegistry(ACTIONS);
+    let arrows = 0;
+    for (const context of contexts) {
+      for (const [arrow, letter] of Object.entries(vim)) {
+        const action = registry.resolve(arrow, context);
+        if (!action) continue;
+        arrows++;
+        expect(registry.resolve(letter, context)?.id, `${letter} in ${context}`).toBe(action.id);
+      }
+    }
+    expect(arrows).toBe(8); // overview ←↓↑→, picker ↓↑ and Shift+↓↑
+  });
+
+  it('moves hunk navigation to J/K in the overview and keeps j/k in the diff', () => {
+    const registry = new KeymapRegistry(ACTIONS);
+    expect(registry.resolve('j', 'overview')?.id).toBe('overview.down');
+    expect(registry.resolve('k', 'overview')?.id).toBe('overview.up');
+    expect(registry.resolve('h', 'overview')?.id).toBe('graph.callers');
+    expect(registry.resolve('l', 'overview')?.id).toBe('graph.callees');
+    expect(registry.resolve('J', 'overview')?.id).toBe('hunk.next');
+    expect(registry.resolve('K', 'overview')?.id).toBe('hunk.prev');
+    expect(registry.resolve('j', 'diff')?.id).toBe('hunk.next');
+    expect(registry.resolve('k', 'diff')?.id).toBe('hunk.prev');
+    expect(registry.resolve('J', 'diff')?.id).toBe('file.next');
+    expect(registry.resolve('K', 'diff')?.id).toBe('file.prev');
+    expect(registry.resolve('h', 'diff')).toBeUndefined();
+    expect(registry.resolve('l', 'diff')).toBeUndefined();
+    expect(registry.resolve('R', 'overview')?.id).toBe('review.reload');
+    expect(registry.resolve('s', 'diff')?.id).toBe('diff.toggleMode');
+    expect(registry.resolve('s', 'picker')?.id).toBe('picker.sinceLastReview');
+    expect(registry.resolve('l', 'picker')).toBeUndefined();
+    expect(registry.resolve('J', 'picker')?.id).toBe('picker.extendDown');
+  });
+
+  it('never binds one key to two actions of the same precedence in a context', () => {
+    // A global binding shadowed by a context-specific one is fine: resolve prefers the latter.
+    const registry = new KeymapRegistry(ACTIONS);
+    const contexts = ['overview', 'diff', 'picker', 'help', 'finish', 'editor'] as const;
+    for (const context of contexts) {
+      const seen = new Set<string>();
+      for (const action of registry.actions) {
+        if (!registry.isActive(action, context)) continue;
+        const specific =
+          action.contexts !== undefined || action.contextKeys?.[context] !== undefined;
+        for (const k of keysIn(action, context)) {
+          const slot = `${specific ? 'specific' : 'global'} ${k}`;
+          expect(seen.has(slot), `${k} in ${context} (${action.id})`).toBe(false);
+          seen.add(slot);
+        }
+      }
+    }
+  });
+
+  it('merges grouped hints and shows every key per action', () => {
+    const registry = new KeymapRegistry(ACTIONS);
+    const overview = registry.hints('overview');
+    const show = (h: (typeof overview)[number]) =>
+      `${h.keys.map((keys) => keys.join('/')).join(' ')} ${h.label}`;
+    expect(overview.map(show)).toEqual(
+      expect.arrayContaining([
+        'J K hunk',
+        'ArrowLeft/h callers',
+        'ArrowRight/l callees',
+        'ArrowDown/j ArrowUp/k select',
+      ]),
+    );
+    expect(registry.hints('diff').map(show)).toContain('j k hunk');
+    expect(registry.hints('picker').map(show)).toEqual(
+      expect.arrayContaining([
+        'ArrowDown/j ArrowUp/k move',
+        'Shift+ArrowDown/J Shift+ArrowUp/K extend',
+        's since last review',
+      ]),
+    );
   });
 });

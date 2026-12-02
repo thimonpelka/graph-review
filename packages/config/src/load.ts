@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import type { GitRepository } from '@review-tool/git';
+import type { GitRepository } from '@graph-review/git';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
-import { configSchema, DEFAULT_CONFIG, type ReviewToolConfig } from './schema.js';
+import { configSchema, DEFAULT_CONFIG, type GraphReviewConfig } from './schema.js';
 
-export const CONFIG_FILE = '.review-tool.yml';
+export const CONFIG_FILE = '.graph-review.yml';
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -14,15 +14,15 @@ export class ConfigError extends Error {
 }
 
 export interface LoadedConfig {
-  config: ReviewToolConfig;
+  config: GraphReviewConfig;
   /** `<rev>:<path>` the config was read from; null when built-in defaults are used. */
   source: string | null;
   /** Parse/validation problem; defaults are used when set. */
   error: string | null;
 }
 
-/** Parses and validates `.review-tool.yml` content. An empty document yields the defaults. */
-export function parseConfig(text: string): ReviewToolConfig {
+/** Parses and validates `.graph-review.yml` content. An empty document yields the defaults. */
+export function parseConfig(text: string): GraphReviewConfig {
   let raw: unknown;
   try {
     raw = parseYaml(text);

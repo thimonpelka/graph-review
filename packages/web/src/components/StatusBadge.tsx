@@ -1,4 +1,4 @@
-import type { FileStatus } from '@review-tool/core';
+import type { FileStatus } from '@graph-review/core';
 
 const LETTERS: Record<FileStatus, string> = {
   added: 'A',

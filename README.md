@@ -1,9 +1,16 @@
-# review-tool
+# graph-review
 
-Review git changes as a call graph in a local browser UI. The CLI starts a server on
-`127.0.0.1`, resolves the comparison (pull request, branch range or any commit selection) and
-opens the browser. It never touches the working tree, the index or refs; the only write to the
-repository is `git fetch` of missing PR commits (objects only).
+Review git changes as a call graph in a local browser UI.
+
+![graph-review showing a pull request of a small shop app as a call graph](docs/images/graph-review-screenshot.png)
+
+_Changed files as cards: entry points (the checkout page) on the left, callees to the right, lines
+from each call site to the symbol it calls (purple: generated API client → C# endpoint), the
+selected file's diff on the right._
+
+The CLI starts a server on `127.0.0.1`, resolves the comparison (pull request, branch range or
+any commit selection) and opens the browser. It never touches the working tree, the index or
+refs; the only write to the repository is `git fetch` of missing PR commits (objects only).
 
 Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M5** (polish: `init`,
 "since my last review", reload in place, pop-out windows, performance) on top of M1–M4 (git
@@ -20,36 +27,47 @@ bridge, viewed state with GitHub sync, GitHub review comments).
 ## Install
 
 ```sh
-git clone <this repository> review-tool
-cd review-tool
+git clone <this repository> graph-review
+cd graph-review
 npm install
 npm run build      # tsc -b for all packages, then the Vite build of the web UI
-npm link           # optional: puts `review-tool` on your PATH (links this checkout)
+npm link           # optional: puts `graph-review` on your PATH (links this checkout)
 ```
 
-Without `npm link`, run `node <checkout>/packages/cli/dist/bin.js` instead of `review-tool`.
+Without `npm link`, run `node <checkout>/packages/cli/dist/bin.js` instead of `graph-review`.
 
 ## Quick start
 
 ```sh
 cd path/to/your/repo
-review-tool init --stdout          # look at a suggested .review-tool.yml
-review-tool init                   # write it (then review and commit it)
-review-tool --pr 42              # review a GitHub pull request
-review-tool --pr 42 --since-last-review
-review-tool --base main --head feature
-review-tool --commits abc123,def456
+graph-review init --stdout          # look at a suggested .graph-review.yml
+graph-review init                   # write it (then review and commit it)
+graph-review --pr 42              # review a GitHub pull request
+graph-review --pr 42 --since-last-review
+graph-review --base main --head feature
+graph-review --commits abc123,def456
 ```
 
 The browser opens on the review UI; press `?` there for all keys. Stop the server with `Ctrl+C`.
 
+### Try it on a demo repo
+
+`scripts/create-demo-repo.mjs` creates a small git repository with an invented online shop (React
+frontend with an OpenAPI client, C# minimal API with use cases, services and stores) and a
+`feature/place-order` branch that changes the whole chain:
+
+```sh
+node scripts/create-demo-repo.mjs ../graph-review-demo
+graph-review --repo ../graph-review-demo --base main --head feature/place-order
+```
+
 ## Commands and options
 
 ```
-review-tool [--repo <path>] --pr <number> [--since-last-review]
-review-tool [--repo <path>] --base <ref> [--head <ref>] [--two-dot]
-review-tool [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b> | <a>...<b>
-review-tool init [--repo <path>] [--stdout] [--force]
+graph-review [--repo <path>] --pr <number> [--since-last-review]
+graph-review [--repo <path>] --base <ref> [--head <ref>] [--two-dot]
+graph-review [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b> | <a>...<b>
+graph-review init [--repo <path>] [--stdout] [--force]
 ```
 
 | Option                | Meaning                                                                                                                                                        |
@@ -61,7 +79,7 @@ review-tool init [--repo <path>] [--stdout] [--force]
 | `--head <ref>`        | Head of the comparison (default `HEAD`).                                                                                                                       |
 | `--two-dot`           | Diff `--base` and `--head` directly instead of from their merge base.                                                                                          |
 | `--commits <list>`    | Comma-separated commits (non-contiguous selections are combined), or a range `a..b` / `a...b`.                                                                 |
-| `--config <file>`     | Use this config instead of `.review-tool.yml` at the base revision.                                                                                            |
+| `--config <file>`     | Use this config instead of `.graph-review.yml` at the base revision.                                                                                           |
 | `--remote <name>`     | Remote to fetch missing PR commits from (default `origin`).                                                                                                    |
 | `--port <number>`     | Port to listen on (default: a random free port).                                                                                                               |
 | `--no-github-sync`    | PR mode: keep viewed state local instead of syncing it with GitHub's "Viewed" checkboxes.                                                                      |
@@ -70,20 +88,20 @@ review-tool init [--repo <path>] [--stdout] [--force]
 | `--verbose`           | Log HTTP requests.                                                                                                                                             |
 | `-h`, `--help`        | Help. `-v`, `--version` prints the version.                                                                                                                    |
 
-### `review-tool init`
+### `graph-review init`
 
 Inspects the repository's `HEAD` (read from git's object database, so uncommitted files are
-ignored) and suggests a `.review-tool.yml` with short comments: generated and test patterns that
+ignored) and suggests a `.graph-review.yml` with short comments: generated and test patterns that
 the built-in defaults miss, entry points (route pages, endpoint and controller files), layers in
 call order (page → endpoint → use case → service → store), OpenAPI client bridges and the
 defaults for `collapseThreshold` / `contextDepth`. Only patterns that match files are suggested,
 each with its file count.
 
-| Option     | Meaning                                                  |
-| ---------- | -------------------------------------------------------- |
-| `--stdout` | Print the suggestion instead of writing the file.        |
-| `--force`  | Overwrite an existing `.review-tool.yml` (else: exit 1). |
-| `--repo`   | Repository to inspect; the file is written at its root.  |
+| Option     | Meaning                                                   |
+| ---------- | --------------------------------------------------------- |
+| `--stdout` | Print the suggestion instead of writing the file.         |
+| `--force`  | Overwrite an existing `.graph-review.yml` (else: exit 1). |
+| `--repo`   | Repository to inspect; the file is written at its root.   |
 
 Review the result and commit it: comparisons read the config from their **base** revision, so a
 change under review cannot alter how it is presented.
@@ -104,7 +122,7 @@ purple = cross-language bridge (generated OpenAPI client → server endpoint). U
 short call paths between changed files are shown dashed; chains longer than `collapseThreshold`
 collapse into one "⋯ N files" card. Tests, unconnected generated files and files without
 connections sit in framed groups below the flow. Hover an edge or a symbol to highlight its whole
-chain; `←` / `→` follow callers / callees.
+chain; `←` / `→` (or `h` / `l`) follow callers / callees.
 
 The whole head revision is indexed (plus the base side of changed files), read straight from the
 object database. Resolution is name based (tree-sitter, no compiler): imports and tsconfig
@@ -114,11 +132,11 @@ minimal-API `Map*` routes including statically known `Map*Group` prefixes.
 
 ### Commit picker and "since my last review"
 
-Click a commit, shift-click (or `Shift+↑/↓`) for a range, ctrl-click (or `Space`) for a
+Click a commit, shift-click (or `Shift+↑/↓`, `J` / `K`) for a range, ctrl-click (or `Space`) for a
 non-contiguous selection; `Enter` applies, `a` selects everything. Merge commits that bring the
 base branch in are hidden unless "Show base merges" is ticked.
 
-**Since my last review** (button or `l`, PR mode) asks GitHub for your most recent submitted
+**Since my last review** (button or `s`, PR mode) asks GitHub for your most recent submitted
 review of the PR (comment, approval, change request, also dismissed ones) and selects the commits
 after the commit it was made on. Press `Enter` to show them. Cases:
 
@@ -184,37 +202,45 @@ the window.
 
 ### Keybindings
 
-| Key                | Where      | Action                                                      |
-| ------------------ | ---------- | ----------------------------------------------------------- |
-| `j` / `k`          | everywhere | Next / previous change in the diff                          |
-| `J` / `K`          | everywhere | Next / previous file                                        |
-| `Tab`              | everywhere | Switch focus between overview and diff                      |
-| `n`                | everywhere | Next file that needs review                                 |
-| `v`                | everywhere | Toggle Viewed of the current file                           |
-| `c`                | everywhere | Comment on the selected lines, or on the file               |
-| `f`                | PR mode    | Finish review                                               |
-| `r`                | everywhere | Refetch GitHub viewed state and threads                     |
-| `R`                | everywhere | Reload the comparison in place (new commits)                |
-| `o`                | everywhere | Pop the focused pane out into its own window / dock it back |
-| `p`                | everywhere | Commit picker                                               |
-| `s` / `w`          | everywhere | Split / unified diff; line wrapping                         |
-| `t`                | everywhere | Light / dark theme                                          |
-| `?`                | everywhere | Help with all keys                                          |
-| `←` / `→`          | overview   | Follow the first caller / callee (pans the graph)           |
-| `↑` / `↓`          | overview   | Previous / next file                                        |
-| `g`                | overview   | Toggle call graph and file list                             |
-| `Enter`            | overview   | Focus the diff of the selected file                         |
-| `↑` / `↓`          | picker     | Move the cursor; with `Shift` extend the range              |
-| `Space`            | picker     | Toggle the commit under the cursor (non-contiguous)         |
-| `a`                | picker     | All commits                                                 |
-| `l`                | picker     | Select the commits since your last review (PR mode)         |
-| `Enter` / `Esc`    | picker     | Apply / close                                               |
-| `Ctrl+Enter`/`Esc` | editor     | Save / leave (text kept as a local draft)                   |
+Arrow keys have vim equivalents (`h` `j` `k` `l`). In the overview (graph or file list) `j` /
+`k` move the selection like `↓` / `↑`, so the hunk keys move to `J` / `K` there; in the diff
+`j` / `k` stay next / previous hunk and `J` / `K` next / previous file.
 
-## Configuration: `.review-tool.yml`
+| Key                           | Where      | Action                                                      |
+| ----------------------------- | ---------- | ----------------------------------------------------------- |
+| `j` / `k`                     | diff       | Next / previous change (hunk) in the diff                   |
+| `J` / `K`                     | diff       | Next / previous file                                        |
+| `Tab`                         | everywhere | Switch focus between overview and diff                      |
+| `n`                           | everywhere | Next file that needs review                                 |
+| `v`                           | everywhere | Toggle Viewed of the current file                           |
+| `c`                           | everywhere | Comment on the selected lines, or on the file               |
+| `f`                           | PR mode    | Finish review                                               |
+| `r`                           | everywhere | Refetch GitHub viewed state and threads                     |
+| `R`                           | everywhere | Reload the comparison in place (new commits)                |
+| `o`                           | everywhere | Pop the focused pane out into its own window / dock it back |
+| `p`                           | everywhere | Commit picker                                               |
+| `s` / `w`                     | everywhere | Split / unified diff; line wrapping                         |
+| `t`                           | everywhere | Light / dark theme                                          |
+| `?`                           | everywhere | Help with all keys                                          |
+| `←` `h` / `→` `l`             | overview   | Follow the first caller / callee (pans the graph)           |
+| `↓` `j` / `↑` `k`             | overview   | Next / previous file                                        |
+| `J` / `K`                     | overview   | Next / previous change (hunk) in the diff                   |
+| `g`                           | overview   | Toggle call graph and file list                             |
+| `Enter`                       | overview   | Focus the diff of the selected file                         |
+| `↓` `j` / `↑` `k`             | picker     | Move the cursor                                             |
+| `Shift+↓` `J` / `Shift+↑` `K` | picker     | Extend the range                                            |
+| `Space`                       | picker     | Toggle the commit under the cursor (non-contiguous)         |
+| `a`                           | picker     | All commits                                                 |
+| `s`                           | picker     | Select the commits since your last review (PR mode)         |
+| `Enter` / `Esc`               | picker     | Apply / close                                               |
+| `Ctrl+Enter` / `Esc`          | editor     | Save / leave (text kept as a local draft)                   |
+
+Keys never fire while typing in a text field (comment editor, finish-review summary).
+
+## Configuration: `.graph-review.yml`
 
 Read from the comparison's **base** revision (or `--config <file>`). All keys are optional; an
-invalid file falls back to the defaults with a warning banner. `review-tool init` writes a
+invalid file falls back to the defaults with a warning banner. `graph-review init` writes a
 starting point.
 
 ```yaml
@@ -233,27 +259,30 @@ collapseThreshold: 3
 contextDepth: 6
 ```
 
-| Key                  | Default | Meaning                                                                                                                                                 |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useDefaultPatterns` | `true`  | Merge the built-in generated / test patterns (`generated/` dirs, `*.g.cs`, lock files, `<auto-generated>` headers, `*.test.*`, `*Tests.cs`, `test/` …). |
-| `generated`          | `[]`    | Globs of generated files: greyed, outside the flow unless they connect flow files, bulk-markable, skipped by `n`.                                       |
-| `tests`              | `[]`    | Globs of tests: grouped below the flow, linked to the file they test.                                                                                   |
-| `entryPoints`        | `[]`    | Globs of files that start the flow (leftmost column) even when something calls them.                                                                    |
-| `layers`             | `[]`    | `{ name, match }` (glob or list) in column order; a file takes the first matching layer.                                                                |
-| `bridges`            | `[]`    | Cross-language plugins: `{ kind: swagger, client: <glob or list> }` links openapi-typescript clients (`export interface paths`) to server endpoints.    |
-| `collapseThreshold`  | `3`     | Chains of more unchanged intermediate files collapse into one card.                                                                                     |
-| `contextDepth`       | `6`     | Most unchanged files on a call path between two changed files for it to be shown (0–20).                                                                |
+| Key                  | Default | Meaning                                                                                                                                                                                                                                                                                                   |
+| -------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useDefaultPatterns` | `true`  | Merge the built-in generated / test patterns (`generated/` dirs, `*.g.cs`, lock files, `<auto-generated>` headers, `*.test.*`, `*Tests.cs`, `test/` …). Directory names and dotted markers (`Generated/`, `Tests/`, `*.Designer.cs`, `*.Spec.ts`) match in any casing; your own globs are case-sensitive. |
+| `generated`          | `[]`    | Globs of generated files: greyed, outside the flow unless they connect flow files, bulk-markable, skipped by `n`.                                                                                                                                                                                         |
+| `tests`              | `[]`    | Globs of tests: grouped below the flow, linked to the file they test.                                                                                                                                                                                                                                     |
+| `entryPoints`        | `[]`    | Globs of files that start the flow (leftmost column) even when something calls them.                                                                                                                                                                                                                      |
+| `layers`             | `[]`    | `{ name, match }` (glob or list) in column order; a file takes the first matching layer.                                                                                                                                                                                                                  |
+| `bridges`            | `[]`    | Cross-language plugins: `{ kind: swagger, client: <glob or list> }` links openapi-typescript clients (`export interface paths`) to server endpoints.                                                                                                                                                      |
+| `collapseThreshold`  | `3`     | Chains of more unchanged intermediate files collapse into one card.                                                                                                                                                                                                                                       |
+| `contextDepth`       | `6`     | Most unchanged files on a call path between two changed files for it to be shown (0–20).                                                                                                                                                                                                                  |
 
 Globs are repo-relative with forward slashes; patterns without `/` match at any depth.
 
 ## Files, caches and performance
 
-- `~/.review-tool/cache/analysis.sqlite`: per-blob analysis cache (compact form) and a graph cache
+- `~/.graph-review/cache/analysis.sqlite`: per-blob analysis cache (compact form) and a graph cache
   keyed by both revisions, config, file categories and analyzer versions. Entries unused for 30
   days are dropped. Deleting the file is always safe.
-- `~/.review-tool/state.sqlite`: local review state (viewed ticks), per repository and review
+- `~/.graph-review/state.sqlite`: local review state (viewed ticks), per repository and review
   scope (PR number or the comparison as written, so ticks survive new pushes).
-- `$REVIEW_TOOL_HOME` replaces `~/.review-tool`.
+- `$GRAPH_REVIEW_HOME` replaces `~/.graph-review`.
+- On the first start without `$GRAPH_REVIEW_HOME`, a home directory from before the tool's
+  rename is moved to `~/.graph-review` (once, logged) if `~/.graph-review` does not exist yet.
+  Config files from before the rename are not read; rename them to `.graph-review.yml`.
 
 Indexing, resolution and graph building run in a worker thread (with parser threads below it),
 so the server stays responsive; the worker exits after 15 s idle and returns its memory. Graphs
@@ -280,17 +309,17 @@ parsing inline; the worker threads are only used from the built packages.
 npm workspaces, ESM, strict TypeScript with project references. Dependencies point towards
 `core`; `server` composes; `web` talks to `server` only through the typed `protocol` in `core`.
 
-| Package                  | Responsibility                                                                                                                                                                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@review-tool/core`      | Domain model (comparison, change sets, file diffs, commits, symbols, edges, graph, review state, comments), analyzer plugin contract, graph building, and `protocol`: the HTTP/WS API including the compact graph wire form. Pure, no I/O. |
-| `@review-tool/store`     | SQLite (`node:sqlite`) with per-feature schema modules: a namespaced, compressed key/value cache and the review-state tables.                                                                                                              |
-| `@review-tool/analyzers` | tree-sitter host (`web-tree-sitter`, parser worker threads), C# and TypeScript/TSX plugins, Swagger bridge, project indexer with a compact blob-keyed analysis cache.                                                                      |
-| `@review-tool/git`       | git CLI wrapper (no shell, argument arrays), long-lived `cat-file --batch` reader, diff parser, diff hashes, commit listing, patch ids, all comparison modes.                                                                              |
-| `@review-tool/config`    | `.review-tool.yml` zod schema and defaults, loading from the base revision, glob matching, classification, and the `init` suggestion.                                                                                                      |
-| `@review-tool/github`    | PR metadata via `gh`, GraphQL client (token from `gh auth token`), viewed-state client, threads / pending review / submit / last submitted review, read-only wrapper.                                                                      |
-| `@review-tool/server`    | Fastify app: session = repo + comparison (reload, since-last-review), REST + WebSocket push, compression, static UI; graph service running the graph builder in a worker thread with a result cache.                                       |
-| `@review-tool/web`       | React + Vite UI: top bar and commit picker, call graph (React Flow, ELK layout in a worker) or file list, diff panel, comments, keymap registry with hint bar, pop-out windows synced over `BroadcastChannel`.                             |
-| `@review-tool/cli`       | `review-tool` binary and `init`.                                                                                                                                                                                                           |
+| Package                   | Responsibility                                                                                                                                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@graph-review/core`      | Domain model (comparison, change sets, file diffs, commits, symbols, edges, graph, review state, comments), analyzer plugin contract, graph building, and `protocol`: the HTTP/WS API including the compact graph wire form. Pure, no I/O. |
+| `@graph-review/store`     | SQLite (`node:sqlite`) with per-feature schema modules: a namespaced, compressed key/value cache and the review-state tables.                                                                                                              |
+| `@graph-review/analyzers` | tree-sitter host (`web-tree-sitter`, parser worker threads), C# and TypeScript/TSX plugins, Swagger bridge, project indexer with a compact blob-keyed analysis cache.                                                                      |
+| `@graph-review/git`       | git CLI wrapper (no shell, argument arrays), long-lived `cat-file --batch` reader, diff parser, diff hashes, commit listing, patch ids, all comparison modes.                                                                              |
+| `@graph-review/config`    | `.graph-review.yml` zod schema and defaults, loading from the base revision, glob matching, classification, and the `init` suggestion.                                                                                                     |
+| `@graph-review/github`    | PR metadata via `gh`, GraphQL client (token from `gh auth token`), viewed-state client, threads / pending review / submit / last submitted review, read-only wrapper.                                                                      |
+| `@graph-review/server`    | Fastify app: session = repo + comparison (reload, since-last-review), REST + WebSocket push, compression, static UI; graph service running the graph builder in a worker thread with a result cache.                                       |
+| `@graph-review/web`       | React + Vite UI: top bar and commit picker, call graph (React Flow, ELK layout in a worker) or file list, diff panel, comments, keymap registry with hint bar, pop-out windows synced over `BroadcastChannel`.                             |
+| `@graph-review/cli`       | `graph-review` binary and `init`.                                                                                                                                                                                                          |
 
 Analyzers are plugins (`LanguageAnalyzer`, `BridgeAnalyzer` in `core/src/analyzer`) with plain
 JSON inputs and outputs, so an out-of-process analyzer (e.g. Roslyn over stdio) can implement the

@@ -1,4 +1,4 @@
-import type { GraphEdge as SymbolEdge } from '@review-tool/core';
+import type { GraphEdge as SymbolEdge } from '@graph-review/core';
 import {
   Background,
   Controls,

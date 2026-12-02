@@ -1,4 +1,4 @@
-import type { FileDiff } from '@review-tool/core';
+import type { FileDiff } from '@graph-review/core';
 import { assertRevision } from './exec.js';
 import { parseUnifiedDiff } from './diff-parser.js';
 import type { GitRepository } from './repository.js';

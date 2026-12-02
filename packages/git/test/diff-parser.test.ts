@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseUnifiedDiff } from '@review-tool/git';
+import { parseUnifiedDiff } from '@graph-review/git';
 
 const OID_A = 'a'.repeat(40);
 const OID_B = 'b'.repeat(40);

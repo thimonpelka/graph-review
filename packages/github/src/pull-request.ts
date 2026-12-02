@@ -1,4 +1,4 @@
-import type { PullRequestInfo } from '@review-tool/core';
+import type { PullRequestInfo } from '@graph-review/core';
 import { GhError, runGh } from './gh.js';
 
 interface GhPullRequest {

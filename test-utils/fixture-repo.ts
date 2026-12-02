@@ -13,7 +13,7 @@ export class FixtureRepo {
   private constructor(readonly root: string) {}
 
   static create(): FixtureRepo {
-    const root = mkdtempSync(join(tmpdir(), 'review-tool-fixture-'));
+    const root = mkdtempSync(join(tmpdir(), 'graph-review-fixture-'));
     const repo = new FixtureRepo(root);
     writeFileSync(`${root}.gitconfig`, '[core]\n\tautocrlf = false\n');
     repo.git('init', '--quiet', '--initial-branch=main');

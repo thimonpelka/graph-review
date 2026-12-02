@@ -1,5 +1,5 @@
-import type { FileCommentCounts } from '@review-tool/core/comments';
-import type { ReviewStateResponse } from '@review-tool/core/protocol';
+import type { FileCommentCounts } from '@graph-review/core/comments';
+import type { ReviewStateResponse } from '@graph-review/core/protocol';
 import type { ChangeSetGroups, FileRef } from '../../lib/file-groups.js';
 
 /** Props of the file-list overview (the alternative to the call graph). */

@@ -1,5 +1,5 @@
 {
-  "name": "@review-tool/cli",
+  "name": "@graph-review/cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,14 +7,15 @@
     "dist"
   ],
   "dependencies": {
-    "@review-tool/config": "0.1.0",
-    "@review-tool/core": "0.1.0",
-    "@review-tool/git": "0.1.0",
-    "@review-tool/server": "0.1.0",
-    "@review-tool/web": "0.1.0",
+    "@graph-review/config": "0.1.0",
+    "@graph-review/core": "0.1.0",
+    "@graph-review/git": "0.1.0",
+    "@graph-review/server": "0.1.0",
+    "@graph-review/store": "0.1.0",
+    "@graph-review/web": "0.1.0",
     "open": "^11.0.4"
   },
   "bin": {
-    "review-tool": "./dist/bin.js"
+    "graph-review": "./dist/bin.js"
   }
 }

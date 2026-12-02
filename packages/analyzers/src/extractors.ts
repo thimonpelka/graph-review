@@ -1,4 +1,4 @@
-import type { FileAnalysis } from '@review-tool/core';
+import type { FileAnalysis } from '@graph-review/core';
 import { extractCSharp } from './csharp/extract.js';
 import { withTree, type GrammarId } from './tree-sitter/runtime.js';
 import { extractScript, type ScriptLanguage } from './typescript/extract.js';

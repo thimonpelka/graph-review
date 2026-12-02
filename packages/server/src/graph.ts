@@ -1,5 +1,5 @@
-import type { AnalyzedFile, ProjectIndexer, SourceFile } from '@review-tool/analyzers';
-import { FileClassifier, type ReviewToolConfig } from '@review-tool/config';
+import type { AnalyzedFile, ProjectIndexer, SourceFile } from '@graph-review/analyzers';
+import { FileClassifier, type GraphReviewConfig } from '@graph-review/config';
 import type {
   ChangeSet,
   Edge,
@@ -8,20 +8,20 @@ import type {
   GraphPhase,
   GraphResponse,
   ProjectContext,
-} from '@review-tool/core';
+} from '@graph-review/core';
 import {
   buildGraph,
   computeSymbolChanges,
   edgeId,
   encodeGraph,
   SymbolTable,
-} from '@review-tool/core';
-import type { GitRepository } from '@review-tool/git';
+} from '@graph-review/core';
+import type { GitRepository } from '@graph-review/git';
 
 /** Everything a graph depends on besides the repository; plain data, so it can cross threads. */
 export interface GraphJob {
   changeSet: ChangeSet;
-  config: ReviewToolConfig;
+  config: GraphReviewConfig;
   /** Categories of the changed files (header-aware, from the file list). */
   categories: Record<string, FileCategory>;
 }

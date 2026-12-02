@@ -1,5 +1,5 @@
-import type { CodeSymbol, Edge, EdgeConfidence, EdgeKind, Reference } from '@review-tool/core';
-import { edgeId, moduleSymbolId } from '@review-tool/core';
+import type { CodeSymbol, Edge, EdgeConfidence, EdgeKind, Reference } from '@graph-review/core';
+import { edgeId, moduleSymbolId } from '@graph-review/core';
 
 const RANK: Record<EdgeConfidence, number> = { exact: 0, likely: 1, guess: 2 };
 

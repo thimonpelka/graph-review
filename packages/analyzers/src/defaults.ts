@@ -1,4 +1,4 @@
-import type { AnalyzerPlugin } from '@review-tool/core';
+import type { AnalyzerPlugin } from '@graph-review/core';
 import { CSharpAnalyzer } from './csharp/index.js';
 import type { AnalysisHost } from './host.js';
 import { SwaggerBridge } from './swagger/index.js';

@@ -1,5 +1,5 @@
 {
-  "name": "@review-tool/web",
+  "name": "@graph-review/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@git-diff-view/react": "^0.1.8",
-    "@review-tool/core": "0.1.0",
+    "@graph-review/core": "0.1.0",
     "@xyflow/react": "^13.0.3",
     "elkjs": "^0.12.2",
     "react": "^19.3.1",

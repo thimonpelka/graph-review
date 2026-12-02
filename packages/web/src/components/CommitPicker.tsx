@@ -1,9 +1,9 @@
-import type { CommitInfo } from '@review-tool/core';
+import type { CommitInfo } from '@graph-review/core';
 import type {
   LastReviewResponse,
   SelectComparisonRequest,
   SessionInfo,
-} from '@review-tool/core/protocol';
+} from '@graph-review/core/protocol';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client.js';
 import { useAction } from '../keymap/KeymapProvider.js';
@@ -180,7 +180,7 @@ export function CommitPicker({ session, onApply, onClose }: CommitPickerProps) {
             <button
               type="button"
               disabled={sinceReview === 'loading'}
-              title="Select the commits since your last submitted review (l)"
+              title="Select the commits since your last submitted review (s)"
               onClick={selectSinceReview}
             >
               {sinceReview === 'loading' ? 'Asking GitHub…' : 'Since my last review'}

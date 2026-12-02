@@ -1,4 +1,4 @@
-import type { FileCommentCounts } from '@review-tool/core/comments';
+import type { FileCommentCounts } from '@graph-review/core/comments';
 
 /** Open threads (and the viewer's drafts) of a file, for cards and file rows. */
 export function CommentBadge({ counts }: { counts: FileCommentCounts | undefined }) {

@@ -5,8 +5,8 @@ import type {
   CodeSymbol,
   EdgeConfidence,
   Reference,
-} from '@review-tool/core';
-import { moduleSymbolId } from '@review-tool/core';
+} from '@graph-review/core';
+import { moduleSymbolId } from '@graph-review/core';
 import { EdgeCollector } from '../edges.js';
 import { normalizeSegment, routeSegments } from '../routes.js';
 import { ModuleResolver } from '../typescript/modules.js';

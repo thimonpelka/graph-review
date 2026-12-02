@@ -1,6 +1,6 @@
-import type { FileDiff, GraphSymbol } from '@review-tool/core';
-import type { LinePick } from '@review-tool/core/comments';
-import type { BlobResponse, FileDiffResponse, FileReview } from '@review-tool/core/protocol';
+import type { FileDiff, GraphSymbol } from '@graph-review/core';
+import type { LinePick } from '@graph-review/core/comments';
+import type { BlobResponse, FileDiffResponse, FileReview } from '@graph-review/core/protocol';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '../api/client.js';
 import { useAction } from '../keymap/KeymapProvider.js';

@@ -2,8 +2,8 @@ import type {
   CommentsStateResponse,
   ReviewSyncInfo,
   SessionInfo,
-} from '@review-tool/core/protocol';
-import type { ReviewCounter } from '@review-tool/core/review';
+} from '@graph-review/core/protocol';
+import type { ReviewCounter } from '@graph-review/core/review';
 
 export interface TopBarProps {
   session: SessionInfo | null;
@@ -51,7 +51,7 @@ export function TopBar({
   const comparison = session?.comparison;
   return (
     <header className="top-bar">
-      <span className="top-bar__brand">review-tool</span>
+      <span className="top-bar__brand">graph-review</span>
       <span className="top-bar__repo">{session?.repo.name}</span>
       {pr ? (
         <a

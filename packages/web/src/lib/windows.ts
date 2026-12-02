@@ -26,7 +26,7 @@ function broadcastBus(): WindowBus {
   if (typeof BroadcastChannel === 'undefined') {
     return { post: () => undefined, subscribe: () => () => undefined };
   }
-  const channel = new BroadcastChannel('review-tool');
+  const channel = new BroadcastChannel('graph-review');
   return {
     post: (message) => channel.postMessage(message),
     subscribe: (listener) => {
@@ -163,7 +163,7 @@ export function usePopOuts(channel: WindowBus = windowBus()): PopOuts {
     (pane: PaneId) => {
       const handle = window.open(
         popOutUrl(pane),
-        `review-tool-${pane}`,
+        `graph-review-${pane}`,
         'popup,width=1200,height=850',
       );
       if (!handle) return false;

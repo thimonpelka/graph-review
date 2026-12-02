@@ -1,4 +1,4 @@
-import type { DiffLine, FileDiff, ReviewComment, ReviewThread } from '@review-tool/core';
+import type { DiffLine, FileDiff, ReviewComment, ReviewThread } from '@graph-review/core';
 import {
   anchorFromPicks,
   commentableLines,
@@ -8,7 +8,7 @@ import {
   permalink,
   permalinkCommentBody,
   threadPlacement,
-} from '@review-tool/core';
+} from '@graph-review/core';
 import { describe, expect, it } from 'vitest';
 
 const ctx = (oldLine: number, newLine: number): DiffLine => ({

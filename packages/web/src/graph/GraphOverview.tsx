@@ -1,4 +1,4 @@
-import type { GraphProgress } from '@review-tool/core/protocol';
+import type { GraphProgress } from '@graph-review/core/protocol';
 import { ReactFlowProvider } from '@xyflow/react';
 import type { LoadedGraph } from '../api/useGraph.js';
 import { GraphCanvas, type GraphFocus, type GraphSelection } from './GraphCanvas.js';

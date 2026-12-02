@@ -1,13 +1,25 @@
-import type { ActionDefinition, KeyContext } from '../keymap/registry.js';
+import { keysIn, type ActionDefinition, type KeyContext } from '../keymap/registry.js';
 import { useAction, useKeymap } from '../keymap/KeymapProvider.js';
-import { KeyLabel } from './KeyLabel.js';
+import { KeyList } from './KeyLabel.js';
 
-const SECTIONS: { title: string; matches(action: ActionDefinition): boolean }[] = [
+interface Section {
+  title: string;
+  /** Context whose keys are shown; undefined = the default keys of global actions. */
+  context?: KeyContext;
+  matches(action: ActionDefinition): boolean;
+}
+
+const SECTIONS: Section[] = [
   { title: 'Everywhere', matches: (a) => !a.contexts },
-  { title: 'Overview (graph / files)', matches: (a) => contextOf(a) === 'overview' },
-  { title: 'Commit picker', matches: (a) => contextOf(a) === 'picker' },
-  { title: 'Comment editor', matches: (a) => contextOf(a) === 'editor' },
-  { title: 'Finish review', matches: (a) => contextOf(a) === 'finish' },
+  {
+    title: 'Overview (graph / files)',
+    context: 'overview',
+    // Overview actions, plus global actions that use other keys there (J/K hunk)
+    matches: (a) => contextOf(a) === 'overview' || (a.contextKeys?.overview?.length ?? 0) > 0,
+  },
+  { title: 'Commit picker', context: 'picker', matches: (a) => contextOf(a) === 'picker' },
+  { title: 'Comment editor', context: 'editor', matches: (a) => contextOf(a) === 'editor' },
+  { title: 'Finish review', context: 'finish', matches: (a) => contextOf(a) === 'finish' },
 ];
 
 function contextOf(action: ActionDefinition): KeyContext | undefined {
@@ -34,9 +46,9 @@ export function HelpOverlay({ onClose }: { onClose(): void }) {
                 {registry.actions.filter(section.matches).map((action) => (
                   <div key={action.id} className={action.plannedFor ? 'is-unavailable' : ''}>
                     <dt>
-                      {action.keys.map((key) => (
-                        <KeyLabel key={key} value={key} />
-                      ))}
+                      <KeyList
+                        keys={section.context ? keysIn(action, section.context) : action.keys}
+                      />
                     </dt>
                     <dd>
                       {action.description}

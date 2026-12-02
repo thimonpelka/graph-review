@@ -1,12 +1,12 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { ComparisonSpec } from '@review-tool/core';
+import type { ComparisonSpec } from '@graph-review/core';
 
 export const USAGE = `Usage:
-  review-tool [--repo <path>] --pr <number> [--since-last-review]
-  review-tool [--repo <path>] --base <ref> --head <ref> [--two-dot]
-  review-tool [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b> | <a>...<b>
-  review-tool init [--repo <path>] [--stdout] [--force]
+  graph-review [--repo <path>] --pr <number> [--since-last-review]
+  graph-review [--repo <path>] --base <ref> --head <ref> [--two-dot]
+  graph-review [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b> | <a>...<b>
+  graph-review init [--repo <path>] [--stdout] [--force]
 
 Options:
   --repo <path>     Repository to review (default: current directory)
@@ -17,7 +17,7 @@ Options:
   --head <ref>      Head of the comparison (default: HEAD)
   --two-dot         Diff --base and --head directly instead of from their merge base
   --commits <list>  Commit selection; non-contiguous lists are combined
-  --config <file>   Use this config file instead of .review-tool.yml at the base revision
+  --config <file>   Use this config file instead of .graph-review.yml at the base revision
   --remote <name>   Remote to fetch missing PR refs from (default: origin)
   --port <number>   Port to listen on (default: random free port)
   --no-github-sync  PR mode: keep viewed state local instead of syncing it with GitHub
@@ -29,9 +29,9 @@ Options:
   -h, --help        Show this help
   -v, --version     Show the version
 
-init: inspect the repository's HEAD and write a suggested .review-tool.yml
+init: inspect the repository's HEAD and write a suggested .graph-review.yml
   --stdout          Print the suggestion instead of writing the file
-  --force           Overwrite an existing .review-tool.yml`;
+  --force           Overwrite an existing .graph-review.yml`;
 
 export interface CliOptions {
   repo: string;

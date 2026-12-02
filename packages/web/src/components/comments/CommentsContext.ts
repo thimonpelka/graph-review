@@ -1,4 +1,4 @@
-import type { CommentsStateResponse } from '@review-tool/core/protocol';
+import type { CommentsStateResponse } from '@graph-review/core/protocol';
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { CommentActions } from '../../api/useComments.js';
 import { DraftStore, type Draft } from '../../lib/drafts.js';
@@ -31,7 +31,7 @@ export function useDraftStore(storageKey: string | null): {
 } {
   const store = useMemo(
     () =>
-      new DraftStore(storageKey ? safeLocalStorage() : null, `review-tool:drafts:${storageKey}`),
+      new DraftStore(storageKey ? safeLocalStorage() : null, `graph-review:drafts:${storageKey}`),
     [storageKey],
   );
   const map = useSyncExternalStore(

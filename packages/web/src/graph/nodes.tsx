@@ -1,6 +1,6 @@
-import type { SymbolKind } from '@review-tool/core';
-import type { FileCommentCounts } from '@review-tool/core/comments';
-import type { FileReview } from '@review-tool/core/protocol';
+import type { SymbolKind } from '@graph-review/core';
+import type { FileCommentCounts } from '@graph-review/core/comments';
+import type { FileReview } from '@graph-review/core/protocol';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { createContext, memo, useContext } from 'react';
 import { CommentBadge } from '../components/comments/CommentBadge.js';

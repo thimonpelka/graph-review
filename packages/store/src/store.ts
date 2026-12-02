@@ -16,9 +16,9 @@ export interface SchemaModule {
   migrations: readonly Migration[];
 }
 
-/** `~/.review-tool`, or `$REVIEW_TOOL_HOME` when set (tests, portable installs). */
-export function reviewToolHome(): string {
-  return process.env.REVIEW_TOOL_HOME ?? join(homedir(), '.review-tool');
+/** `~/.graph-review`, or `$GRAPH_REVIEW_HOME` when set (tests, portable installs). */
+export function graphReviewHome(): string {
+  return process.env.GRAPH_REVIEW_HOME ?? join(homedir(), '.graph-review');
 }
 
 /**

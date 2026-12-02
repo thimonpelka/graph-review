@@ -3,8 +3,8 @@ import {
   createDefaultAnalyzers,
   ProjectIndexer,
   type BridgeEntry,
-} from '@review-tool/analyzers';
-import type { Edge, ProjectContext, SymbolTable } from '@review-tool/core';
+} from '@graph-review/analyzers';
+import type { Edge, ProjectContext, SymbolTable } from '@graph-review/core';
 
 export interface AnalyzedProject {
   index: SymbolTable;

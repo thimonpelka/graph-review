@@ -1,4 +1,4 @@
-import type { FileReview } from '@review-tool/core/protocol';
+import type { FileReview } from '@graph-review/core/protocol';
 
 /** Viewed checkbox of a file; "changed since viewed" shows unchecked with a badge elsewhere. */
 export function ViewedBox({

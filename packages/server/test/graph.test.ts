@@ -1,13 +1,17 @@
-import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
+import {
+  createAnalysisHost,
+  createDefaultAnalyzers,
+  ProjectIndexer,
+} from '@graph-review/analyzers';
 import {
   decodeGraph,
   type GraphPhase,
   type GraphResponse,
   type ReviewGraph,
-} from '@review-tool/core';
-import { GitRepository } from '@review-tool/git';
-import { createApp, LocalGraphService, ReviewSession } from '@review-tool/server';
-import { REVIEW_SCHEMA, Store } from '@review-tool/store';
+} from '@graph-review/core';
+import { GitRepository } from '@graph-review/git';
+import { createApp, LocalGraphService, ReviewSession } from '@graph-review/server';
+import { REVIEW_SCHEMA, Store } from '@graph-review/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createGraphFixture, type GraphFixture } from '../../../test-utils/graph-fixture.js';
 

@@ -1,5 +1,5 @@
-import type { CodeSymbol, Edge, EdgeConfidence, Reference, SymbolIndex } from '@review-tool/core';
-import { simpleTypeName } from '@review-tool/core';
+import type { CodeSymbol, Edge, EdgeConfidence, Reference, SymbolIndex } from '@graph-review/core';
+import { simpleTypeName } from '@graph-review/core';
 import { EdgeCollector } from '../edges.js';
 
 const TYPE_KINDS = new Set(['class', 'interface', 'struct', 'record', 'enum']);

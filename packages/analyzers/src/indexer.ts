@@ -7,8 +7,8 @@ import type {
   LanguageAnalyzer,
   ProjectContext,
   Reference,
-} from '@review-tool/core';
-import { SymbolTable } from '@review-tool/core';
+} from '@graph-review/core';
+import { SymbolTable } from '@graph-review/core';
 import picomatch from 'picomatch';
 import {
   ANALYSIS_CODEC_VERSION,

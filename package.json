@@ -1,5 +1,5 @@
 {
-  "name": "review-tool-monorepo",
+  "name": "graph-review-monorepo",
   "private": true,
   "type": "module",
   "description": "Review git changes as a call graph in a local browser UI.",
@@ -19,11 +19,11 @@
     "packages/cli"
   ],
   "bin": {
-    "review-tool": "packages/cli/dist/bin.js"
+    "graph-review": "packages/cli/dist/bin.js"
   },
   "scripts": {
-    "build": "tsc -b && npm run build -w @review-tool/web",
-    "typecheck": "tsc -b && tsc -p tsconfig.tests.json && npm run typecheck -w @review-tool/web",
+    "build": "tsc -b && npm run build -w @graph-review/web",
+    "typecheck": "tsc -b && tsc -p tsconfig.tests.json && npm run typecheck -w @graph-review/web",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",

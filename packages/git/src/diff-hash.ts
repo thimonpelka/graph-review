@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { FileDiff } from '@review-tool/core';
+import type { FileDiff } from '@graph-review/core';
 
 /**
  * Hashes what changed in a file, not where: hunk line numbers are excluded so unrelated

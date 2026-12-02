@@ -8,7 +8,7 @@ import type {
   ReviewGraph,
   SymbolChange,
   SymbolId,
-} from '@review-tool/core';
+} from '@graph-review/core';
 
 /** Card geometry; the CSS uses the same values so layout and rendering agree. */
 export const CARD = {

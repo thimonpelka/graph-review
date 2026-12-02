@@ -3,7 +3,7 @@ import {
   type GraphProgress,
   type GraphStats,
   type ReviewGraph,
-} from '@review-tool/core/protocol';
+} from '@graph-review/core/protocol';
 import { useEffect, useState } from 'react';
 import { api } from './client.js';
 import { subscribeToEvents } from './events.js';

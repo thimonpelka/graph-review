@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { GitRepository } from '@review-tool/git';
+import { GitRepository } from '@graph-review/git';
 import { FixtureRepo } from '../../../test-utils/fixture-repo.js';
 
 describe('GitRepository', () => {

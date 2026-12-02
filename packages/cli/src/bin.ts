@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from '@review-tool/server';
+import { startServer } from '@graph-review/server';
+import { HomeMigrationError, migrateLegacyHome } from '@graph-review/store';
 import open from 'open';
 import { parseCliArgs, USAGE, UsageError } from './args.js';
 import { ConfigExistsError, runInit } from './init.js';
@@ -13,7 +14,10 @@ const { version } = JSON.parse(
 
 /** The web package ships only its built assets; resolve them relative to its manifest. */
 function webRoot(): string {
-  return join(dirname(fileURLToPath(import.meta.resolve('@review-tool/web/package.json'))), 'dist');
+  return join(
+    dirname(fileURLToPath(import.meta.resolve('@graph-review/web/package.json'))),
+    'dist',
+  );
 }
 
 /** Resolves to an exit code, or null while the server keeps running. */
@@ -38,6 +42,11 @@ async function main(): Promise<number | null> {
   }
   const { options } = command;
   const started = Date.now();
+  // One-time move of the pre-rename home (review state, cache) before any store opens it.
+  const migration = migrateLegacyHome();
+  if (migration.kind === 'moved') {
+    console.log(`graph-review: moved ${migration.from} to ${migration.to} (renamed tool)`);
+  }
   const server = await startServer({
     repoPath: options.repo,
     spec: options.spec,
@@ -56,7 +65,7 @@ async function main(): Promise<number | null> {
   }
   const { scope, comparison } = server.session.info();
   const files = comparison.changeSets.reduce((sum, cs) => sum + cs.fileCount, 0);
-  console.log(`review-tool ${version}`);
+  console.log(`graph-review ${version}`);
   console.log(`  ${scope.label}`);
   console.log(
     `  ${comparison.mode}, ${comparison.commits.length} commits, ${files} files (${Date.now() - started} ms)`,
@@ -78,7 +87,7 @@ main().then(
     if (code !== null) process.exit(code);
   },
   (error: unknown) => {
-    if (error instanceof ConfigExistsError) {
+    if (error instanceof ConfigExistsError || error instanceof HomeMigrationError) {
       console.error(`error: ${error.message}`);
       process.exit(1);
     }

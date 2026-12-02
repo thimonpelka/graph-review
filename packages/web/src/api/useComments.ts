@@ -5,7 +5,7 @@ import type {
   PullRequestCommentRequest,
   ResolveThreadRequest,
   SubmitReviewRequest,
-} from '@review-tool/core/protocol';
+} from '@graph-review/core/protocol';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './client.js';
 import { subscribeToEvents } from './events.js';

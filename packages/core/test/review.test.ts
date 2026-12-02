@@ -8,7 +8,7 @@ import {
   reviewViewKey,
   type FileReviewInput,
   type ViewedMark,
-} from '@review-tool/core';
+} from '@graph-review/core';
 import { describe, expect, it } from 'vitest';
 
 const mark = (diffHash: string, view = FULL_VIEW): ViewedMark => ({

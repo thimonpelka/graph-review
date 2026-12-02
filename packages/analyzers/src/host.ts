@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import type { FileAnalysis } from '@review-tool/core';
+import type { FileAnalysis } from '@graph-review/core';
 import { EXTRACTORS } from './extractors.js';
 
 /** Runs single-file extraction for the built-in analyzers. */

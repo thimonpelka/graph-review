@@ -5,7 +5,7 @@ import type {
   ReviewComment,
   ReviewThread,
   ReviewVerdict,
-} from '@review-tool/core';
+} from '@graph-review/core';
 import { GhError } from './gh.js';
 import { GitHubApiError, GitHubGraphQL, type GraphQLClientOptions } from './graphql.js';
 import type { PullRequestRef } from './viewed-state.js';

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const PREFIX = 'review-tool:';
+const PREFIX = 'graph-review:';
 
 function read<T>(key: string, fallback: T): T {
   try {

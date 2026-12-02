@@ -3,8 +3,15 @@ export type KeyContext = 'overview' | 'diff' | 'picker' | 'help' | 'finish' | 'e
 
 export interface ActionDefinition {
   id: string;
-  /** Normalized keys (see {@link normalizeKey}); the first one is shown in hints. */
+  /** Normalized keys (see {@link normalizeKey}); all of them are shown in hints and help. */
   keys: readonly string[];
+  /**
+   * Keys that replace `keys` in specific contexts (an empty list unbinds the action there), e.g.
+   * next hunk is `j` in the diff but `J` in the overview, where `j` moves the selection.
+   */
+  contextKeys?: Partial<Record<KeyContext, readonly string[]>>;
+  /** Hints of consecutive actions with the same group merge into one (`J/K hunk`). */
+  hintGroup?: string;
   /** Short label for the hint bar. */
   label: string;
   description: string;
@@ -17,6 +24,22 @@ export interface ActionDefinition {
 }
 
 export type ActionHandler = () => void;
+
+/** One entry of the hint bar: the keys of each merged action and a shared label. */
+export interface Hint {
+  id: string;
+  /** Keys per action, in order (`[['J'], ['K']]` or `[['ArrowDown', 'j']]`). */
+  keys: readonly (readonly string[])[];
+  label: string;
+  description: string;
+  available: boolean;
+  plannedFor?: string;
+}
+
+/** Keys that trigger `action` in `context`. */
+export function keysIn(action: ActionDefinition, context: KeyContext): readonly string[] {
+  return action.contextKeys?.[context] ?? action.keys;
+}
 
 /** Contexts that capture the keyboard; global bindings are suspended while they are active. */
 const MODAL_CONTEXTS: ReadonlySet<KeyContext> = new Set(['picker', 'help', 'finish', 'editor']);
@@ -83,12 +106,12 @@ export class KeymapRegistry {
     return !MODAL_CONTEXTS.has(context);
   }
 
-  /** Context-specific bindings win over global ones bound to the same key. */
+  /** Context-specific bindings (own contexts or context keys) win over global ones. */
   resolve(key: string, context: KeyContext): ActionDefinition | undefined {
     const candidates = this.actions.filter(
-      (a) => a.keys.includes(key) && this.isActive(a, context),
+      (a) => keysIn(a, context).includes(key) && this.isActive(a, context),
     );
-    return candidates.find((a) => a.contexts) ?? candidates[0];
+    return candidates.find((a) => a.contexts ?? a.contextKeys?.[context]) ?? candidates[0];
   }
 
   /** Runs the action bound to `key`; returns true if the key was consumed. */
@@ -101,10 +124,29 @@ export class KeymapRegistry {
     return true;
   }
 
-  hints(context: KeyContext): { action: ActionDefinition; available: boolean }[] {
-    return this.actions
-      .filter((a) => a.hint && this.isActive(a, context))
-      .map((action) => ({ action, available: this.isAvailable(action) }));
+  hints(context: KeyContext): Hint[] {
+    const hints: Hint[] = [];
+    for (const action of this.actions) {
+      const keys = keysIn(action, context);
+      if (!action.hint || !this.isActive(action, context) || keys.length === 0) continue;
+      const available = this.isAvailable(action);
+      const last = hints.at(-1);
+      if (action.hintGroup && last?.label === action.hintGroup && last.id.startsWith('group:')) {
+        last.keys = [...last.keys, keys];
+        last.description += ` / ${action.description}`;
+        last.available ||= available;
+        continue;
+      }
+      hints.push({
+        id: action.hintGroup ? `group:${action.id}` : action.id,
+        keys: [keys],
+        label: action.hintGroup ?? action.label,
+        description: action.description,
+        available,
+        ...(action.plannedFor ? { plannedFor: action.plannedFor } : {}),
+      });
+    }
+    return hints;
   }
 
   private notify(): void {

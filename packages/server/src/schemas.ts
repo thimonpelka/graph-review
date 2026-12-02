@@ -16,7 +16,7 @@ import type {
   SetViewedRequest,
   SubmitReviewRequest,
   UpdateCommentRequest,
-} from '@review-tool/core';
+} from '@graph-review/core';
 import { z } from 'zod';
 
 const revision = z

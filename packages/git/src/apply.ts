@@ -1,4 +1,4 @@
-import type { ConflictInfo } from '@review-tool/core';
+import type { ConflictInfo } from '@graph-review/core';
 import type { GitRepository } from './repository.js';
 
 export interface CommitToApply {

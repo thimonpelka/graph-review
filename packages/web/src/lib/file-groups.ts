@@ -1,4 +1,4 @@
-import type { FileCategory, FileEntry, FileListResponse } from '@review-tool/core/protocol';
+import type { FileCategory, FileEntry, FileListResponse } from '@graph-review/core/protocol';
 
 export interface FileRef {
   changeSetId: string;

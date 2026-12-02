@@ -66,7 +66,7 @@ export interface BridgeInput {
   /** References of all language analyzers (bridges often start from client call sites). */
   references: readonly Reference[];
   project: ProjectContext;
-  /** Plugin-specific options from `.review-tool.yml` `bridges` entries. */
+  /** Plugin-specific options from `.graph-review.yml` `bridges` entries. */
   options: Readonly<Record<string, unknown>>;
 }
 

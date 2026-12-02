@@ -1,41 +1,54 @@
-import type { FileCategory } from '@review-tool/core';
+import type { FileCategory } from '@graph-review/core';
 import picomatch from 'picomatch';
-import type { ReviewToolConfig } from './schema.js';
+import type { GraphReviewConfig } from './schema.js';
 
-export const DEFAULT_GENERATED_PATTERNS: readonly string[] = [
-  '**/generated/**',
-  '**/__generated__/**',
-  '**/*.generated.*',
-  '**/*.g.cs',
-  '**/*.g.i.cs',
-  '**/*.designer.cs',
-  '**/*.Designer.cs',
-  '**/Migrations/*.Designer.cs',
-  '**/*.min.js',
-  '**/*.min.css',
-  '**/*.snap',
-  '**/package-lock.json',
-  '**/npm-shrinkwrap.json',
-  '**/yarn.lock',
-  '**/pnpm-lock.yaml',
-  '**/packages.lock.json',
-];
+/**
+ * Built-in patterns, split by case handling. Directory names and unambiguous dotted markers
+ * (`Generated/`, `TESTS/`, `Foo.Designer.cs`, `x.Spec.ts`) are matched in any casing; name
+ * suffixes that would otherwise hit ordinary words (`*Test.cs` vs `Latest.cs`) and
+ * conventionally lowercase names (lock files, `test_*.py`) keep exact case. User-configured
+ * globs always keep normal (case-sensitive) glob semantics.
+ */
+export interface DefaultPatterns {
+  anyCase: readonly string[];
+  exactCase: readonly string[];
+}
 
-export const DEFAULT_TEST_PATTERNS: readonly string[] = [
-  '**/*.test.*',
-  '**/*.spec.*',
-  '**/__tests__/**',
-  '**/__mocks__/**',
-  '**/test/**',
-  '**/tests/**',
-  '**/*Tests.cs',
-  '**/*Test.cs',
-  '**/*.Tests/**',
-  '**/*.UnitTests/**',
-  '**/*.IntegrationTests/**',
-  '**/*_test.go',
-  '**/test_*.py',
-];
+export const DEFAULT_GENERATED_PATTERNS: DefaultPatterns = {
+  anyCase: [
+    '**/generated/**',
+    '**/__generated__/**',
+    '**/*.generated.*',
+    '**/*.g.cs',
+    '**/*.g.i.cs',
+    '**/*.designer.cs',
+    '**/*.min.js',
+    '**/*.min.css',
+    '**/*.snap',
+  ],
+  exactCase: [
+    '**/package-lock.json',
+    '**/npm-shrinkwrap.json',
+    '**/yarn.lock',
+    '**/pnpm-lock.yaml',
+    '**/packages.lock.json',
+  ],
+};
+
+export const DEFAULT_TEST_PATTERNS: DefaultPatterns = {
+  anyCase: [
+    '**/*.test.*',
+    '**/*.spec.*',
+    '**/__tests__/**',
+    '**/__mocks__/**',
+    '**/test/**',
+    '**/tests/**',
+    '**/*.Tests/**',
+    '**/*.UnitTests/**',
+    '**/*.IntegrationTests/**',
+  ],
+  exactCase: ['**/*Tests.cs', '**/*Test.cs', '**/*_test.go', '**/test_*.py'],
+};
 
 /** Markers conventionally placed in the header of generated files. */
 const GENERATED_HEADER =
@@ -44,12 +57,28 @@ const HEADER_BYTES = 2048;
 
 export type Matcher = (path: string) => boolean;
 
-/** Compiles repo-relative globs. Patterns without a `/` match at any depth, like .gitignore. */
-export function createMatcher(patterns: readonly string[]): Matcher {
+/**
+ * Compiles repo-relative globs. Patterns without a `/` match at any depth, like .gitignore.
+ * Case-sensitive unless `nocase` is set (only the built-in defaults use it).
+ */
+export function createMatcher(
+  patterns: readonly string[],
+  options: { nocase?: boolean } = {},
+): Matcher {
   if (patterns.length === 0) return () => false;
   const normalized = patterns.map((p) => (p.includes('/') ? p : `**/${p}`));
-  const isMatch = picomatch(normalized, { dot: true, windows: false });
+  const isMatch = picomatch(normalized, { dot: true, windows: false, nocase: options.nocase });
   return (path) => isMatch(path.replaceAll('\\', '/'));
+}
+
+/** Matches the built-in defaults (with their case handling) plus case-sensitive extra globs. */
+export function createDefaultsMatcher(
+  defaults: DefaultPatterns,
+  extra: readonly string[] = [],
+): Matcher {
+  const anyCase = createMatcher(defaults.anyCase, { nocase: true });
+  const exact = createMatcher([...defaults.exactCase, ...extra]);
+  return (path) => anyCase(path) || exact(path);
 }
 
 export function isGeneratedContent(content: string): boolean {
@@ -63,11 +92,11 @@ export class FileClassifier {
   private readonly entryPoints: Matcher;
   private readonly layers: { name: string; match: Matcher }[];
 
-  constructor(config: ReviewToolConfig) {
-    const withDefaults = (own: string[], defaults: readonly string[]) =>
-      config.useDefaultPatterns ? [...defaults, ...own] : own;
-    this.generated = createMatcher(withDefaults(config.generated, DEFAULT_GENERATED_PATTERNS));
-    this.tests = createMatcher(withDefaults(config.tests, DEFAULT_TEST_PATTERNS));
+  constructor(config: GraphReviewConfig) {
+    const withDefaults = (own: string[], defaults: DefaultPatterns) =>
+      config.useDefaultPatterns ? createDefaultsMatcher(defaults, own) : createMatcher(own);
+    this.generated = withDefaults(config.generated, DEFAULT_GENERATED_PATTERNS);
+    this.tests = withDefaults(config.tests, DEFAULT_TEST_PATTERNS);
     this.entryPoints = createMatcher(config.entryPoints);
     this.layers = config.layers.map((layer) => ({
       name: layer.name,

@@ -28,14 +28,14 @@ import type {
   SetSymbolCheckedRequest,
   SetViewedRequest,
   SubmitReviewRequest,
-} from '@review-tool/core';
-import { reviewScopeKey, summarizeFileDiff } from '@review-tool/core';
+} from '@graph-review/core';
+import { reviewScopeKey, summarizeFileDiff } from '@graph-review/core';
 import {
   FileClassifier,
   loadConfigAtRevision,
   loadConfigFile,
   type LoadedConfig,
-} from '@review-tool/config';
+} from '@graph-review/config';
 import {
   listCommits,
   readCommits,
@@ -43,13 +43,13 @@ import {
   type CommitsSpec,
   type GitRepository,
   type RefsSpec,
-} from '@review-tool/git';
+} from '@graph-review/git';
 import {
   pullRequestRef,
   type ReviewCommentsClient,
   type ViewedStateClient,
-} from '@review-tool/github';
-import { ReviewStateTable, type Store } from '@review-tool/store';
+} from '@graph-review/github';
+import { ReviewStateTable, type Store } from '@graph-review/store';
 import { CommentsTracker } from './comments.js';
 import { BadRequestError, NotFoundError } from './errors.js';
 import type { GraphService } from './graph-service.js';
@@ -65,7 +65,7 @@ export interface SessionOptions {
   maxBlobBytes: number;
   /** Computes call graphs (in a worker thread when running from the built package). */
   graphs: GraphService;
-  /** Local config file used instead of `.review-tool.yml` at the base revision. */
+  /** Local config file used instead of `.graph-review.yml` at the base revision. */
   configFile?: string;
   /** Holds local review state; opened with `REVIEW_SCHEMA`. */
   reviewStore: Store;
@@ -189,7 +189,7 @@ export class ReviewSession {
       version,
       unavailable: this.scope.info.pullRequest
         ? 'Comments are turned off for this session.'
-        : 'Comments need a GitHub pull request: start review-tool with --pr <number>.',
+        : 'Comments need a GitHub pull request: start graph-review with --pr <number>.',
       readOnly: !!this.options.readOnlyGitHub,
       status: null,
       error: null,
@@ -309,7 +309,7 @@ export class ReviewSession {
       throw new BadRequestError(
         pullRequest
           ? 'GitHub access is turned off for this session.'
-          : '"Since my last review" needs a GitHub pull request: start review-tool with --pr <number>.',
+          : '"Since my last review" needs a GitHub pull request: start graph-review with --pr <number>.',
       );
     }
     const { remote } = this.options;

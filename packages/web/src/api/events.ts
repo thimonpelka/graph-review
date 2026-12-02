@@ -1,4 +1,4 @@
-import { EVENTS_PATH, type ServerEvent } from '@review-tool/core/protocol';
+import { EVENTS_PATH, type ServerEvent } from '@graph-review/core/protocol';
 
 type Listener = (event: ServerEvent) => void;
 

@@ -1,4 +1,4 @@
-import type { EdgeConfidence, EdgeKind } from '@review-tool/core';
+import type { EdgeConfidence, EdgeKind } from '@graph-review/core';
 
 export interface RelationItem {
   key: string;

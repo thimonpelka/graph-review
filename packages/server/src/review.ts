@@ -8,10 +8,10 @@ import type {
   SetSymbolCheckedRequest,
   SetViewedRequest,
   ViewedMark,
-} from '@review-tool/core';
-import { FULL_VIEW, fileReviewStatus, markTarget, reviewViewKey } from '@review-tool/core';
-import type { PullRequestRef, ViewedStateClient } from '@review-tool/github';
-import type { ReviewStateTable } from '@review-tool/store';
+} from '@graph-review/core';
+import { FULL_VIEW, fileReviewStatus, markTarget, reviewViewKey } from '@graph-review/core';
+import type { PullRequestRef, ViewedStateClient } from '@graph-review/github';
+import type { ReviewStateTable } from '@graph-review/store';
 import { NotFoundError } from './errors.js';
 import { ViewedSync } from './viewed-sync.js';
 

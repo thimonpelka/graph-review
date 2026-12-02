@@ -1,6 +1,6 @@
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
-import type { GraphResponse } from '@review-tool/core';
-import { serveGraphJobs, type GraphJob, type GraphService } from '@review-tool/server';
+import type { GraphResponse } from '@graph-review/core';
+import { serveGraphJobs, type GraphJob, type GraphService } from '@graph-review/server';
 import { describe, expect, it } from 'vitest';
 
 const job = { changeSet: { id: 'all' } } as GraphJob;

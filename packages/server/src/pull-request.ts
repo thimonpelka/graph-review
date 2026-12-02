@@ -1,6 +1,6 @@
-import type { PullRequestInfo } from '@review-tool/core';
-import { GitError, type GitRepository, type RefsSpec } from '@review-tool/git';
-import { getPullRequest } from '@review-tool/github';
+import type { PullRequestInfo } from '@graph-review/core';
+import { GitError, type GitRepository, type RefsSpec } from '@graph-review/git';
+import { getPullRequest } from '@graph-review/github';
 
 export interface ResolvedPullRequest {
   pr: PullRequestInfo;

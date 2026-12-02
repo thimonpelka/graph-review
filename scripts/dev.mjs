@@ -1,10 +1,10 @@
 // Development loop: incremental tsc, auto-restarting API server, and Vite with HMR.
-// Usage: npm run dev -- --repo <path> --pr <n>   (any review-tool comparison flags)
+// Usage: npm run dev -- --repo <path> --pr <n>   (any graph-review comparison flags)
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const apiPort = process.env.REVIEW_TOOL_API_PORT ?? '4517';
+const apiPort = process.env.GRAPH_REVIEW_API_PORT ?? '4517';
 const cliArgs = process.argv.slice(2);
 const tsc = 'node_modules/typescript/bin/tsc';
 
@@ -31,7 +31,7 @@ const children = [
   spawn(process.execPath, ['../../node_modules/vite/bin/vite.js', '--open'], {
     cwd: `${root}packages/web`,
     stdio: 'inherit',
-    env: { ...process.env, REVIEW_TOOL_API_PORT: apiPort },
+    env: { ...process.env, GRAPH_REVIEW_API_PORT: apiPort },
   }),
 ];
 

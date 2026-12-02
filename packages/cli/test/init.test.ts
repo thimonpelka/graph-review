@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CONFIG_FILE, parseConfig } from '@review-tool/config';
+import { CONFIG_FILE, parseConfig } from '@graph-review/config';
 import { ConfigExistsError, runInit } from '../src/init.js';
 import { FixtureRepo } from '../../../test-utils/fixture-repo.js';
 
@@ -38,6 +38,6 @@ describe('runInit', () => {
     expect(readFileSync(target, 'utf8')).toBe('collapseThreshold: 5\n');
 
     await runInit({ repo: fixture.root, stdout: false, force: true });
-    expect(readFileSync(target, 'utf8')).toMatch(/^# Suggested by `review-tool init`/);
+    expect(readFileSync(target, 'utf8')).toMatch(/^# Suggested by `graph-review init`/);
   });
 });

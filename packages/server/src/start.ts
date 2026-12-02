@@ -1,12 +1,12 @@
 import { join } from 'node:path';
-import type { ComparisonSpec } from '@review-tool/core';
-import { GitRepository } from '@review-tool/git';
+import type { ComparisonSpec } from '@graph-review/core';
+import { GitRepository } from '@graph-review/git';
 import {
   GitHubReviewCommentsClient,
   GitHubViewedStateClient,
   ReadOnlyReviewCommentsClient,
-} from '@review-tool/github';
-import { REVIEW_SCHEMA, reviewToolHome, Store } from '@review-tool/store';
+} from '@graph-review/github';
+import { REVIEW_SCHEMA, graphReviewHome, Store } from '@graph-review/store';
 import { createApp } from './app.js';
 import { createGraphService } from './graph-service.js';
 import { ReviewSession } from './session.js';
@@ -20,7 +20,7 @@ export interface StartOptions {
   webRoot?: string;
   remote?: string;
   logger?: boolean;
-  /** Local config file instead of `.review-tool.yml` from the base revision. */
+  /** Local config file instead of `.graph-review.yml` from the base revision. */
   configFile?: string;
   /** Sync viewed state with GitHub in PR mode (default true); false keeps it local. */
   githubSync?: boolean;
@@ -40,10 +40,10 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
   // Started first: the graph worker loads its parsers while the comparison is resolved.
   const graphs = await createGraphService({
     repoRoot: repo.root,
-    cachePath: join(reviewToolHome(), 'cache', 'analysis.sqlite'),
+    cachePath: join(graphReviewHome(), 'cache', 'analysis.sqlite'),
   });
   // Review state is user data, so it lives outside the disposable cache directory.
-  const reviewStore = Store.open(join(reviewToolHome(), 'state.sqlite'), [REVIEW_SCHEMA]);
+  const reviewStore = Store.open(join(graphReviewHome(), 'state.sqlite'), [REVIEW_SCHEMA]);
   const dispose = async () => {
     await graphs.dispose();
     reviewStore.close();

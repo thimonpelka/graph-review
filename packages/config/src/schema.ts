@@ -26,8 +26,8 @@ export const configSchema = z.strictObject({
   contextDepth: z.number().int().min(0).max(20).default(6),
 });
 
-export type ReviewToolConfig = z.infer<typeof configSchema>;
+export type GraphReviewConfig = z.infer<typeof configSchema>;
 export type LayerConfig = z.infer<typeof layerSchema>;
 export type BridgeConfig = z.infer<typeof bridgeSchema>;
 
-export const DEFAULT_CONFIG: ReviewToolConfig = configSchema.parse({});
+export const DEFAULT_CONFIG: GraphReviewConfig = configSchema.parse({});

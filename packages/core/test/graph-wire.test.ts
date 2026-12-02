@@ -7,7 +7,7 @@ import {
   type Graph,
   type ReviewGraph,
   type WireGraph,
-} from '@review-tool/core';
+} from '@graph-review/core';
 import { describe, expect, it } from 'vitest';
 
 function symbol(path: string, name: string, parentId: string | null = null): CodeSymbol {

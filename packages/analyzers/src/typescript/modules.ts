@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import type { ProjectContext } from '@review-tool/core';
+import type { ProjectContext } from '@graph-review/core';
 
 interface PathMapping {
   prefix: string;

@@ -1,4 +1,4 @@
-import type { CodeSymbol, FileAnalysis, Reference } from '@review-tool/core';
+import type { CodeSymbol, FileAnalysis, Reference } from '@graph-review/core';
 
 /**
  * Cached form of a {@link FileAnalysis}. Whole revisions are read from the cache on every run,

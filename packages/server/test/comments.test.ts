@@ -1,5 +1,5 @@
-import type { Comparison, DiffLine, FileDiff } from '@review-tool/core';
-import { GitHubApiError } from '@review-tool/github';
+import type { Comparison, DiffLine, FileDiff } from '@graph-review/core';
+import { GitHubApiError } from '@graph-review/github';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeCommentsClient } from '../../../test-utils/fake-comments-client.js';
 import { CommentsTracker } from '../src/comments.js';

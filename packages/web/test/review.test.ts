@@ -1,4 +1,4 @@
-import type { FileListResponse, ReviewStateResponse } from '@review-tool/core/protocol';
+import type { FileListResponse, ReviewStateResponse } from '@graph-review/core/protocol';
 import { describe, expect, it } from 'vitest';
 import { groupFiles } from '../src/lib/file-groups.js';
 import {

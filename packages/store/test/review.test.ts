@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ViewedMark } from '@review-tool/core';
-import { REVIEW_SCHEMA, ReviewStateTable, Store } from '@review-tool/store';
+import type { ViewedMark } from '@graph-review/core';
+import { REVIEW_SCHEMA, ReviewStateTable, Store } from '@graph-review/store';
 import { describe, expect, it } from 'vitest';
 
 const mark = (view: string, path: string, diffHash: string): ViewedMark => ({
@@ -46,7 +46,7 @@ describe('ReviewStateTable', () => {
   });
 
   it('persists across opens', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'review-tool-review-'));
+    const dir = mkdtempSync(join(tmpdir(), 'graph-review-review-'));
     try {
       const path = join(dir, 'state.sqlite');
       const first = Store.open(path, [REVIEW_SCHEMA]);

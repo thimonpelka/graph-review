@@ -1,4 +1,4 @@
-import type { SourceRange } from '@review-tool/core';
+import type { SourceRange } from '@graph-review/core';
 import type { Node } from 'web-tree-sitter';
 
 export function rangeOf(node: Node): SourceRange {

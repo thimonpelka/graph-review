@@ -1,4 +1,4 @@
-import type { ApiEndpoints, ApiError, ApiRoute } from '@review-tool/core/protocol';
+import type { ApiEndpoints, ApiError, ApiRoute } from '@graph-review/core/protocol';
 
 type Endpoint<R extends ApiRoute> = ApiEndpoints[R];
 

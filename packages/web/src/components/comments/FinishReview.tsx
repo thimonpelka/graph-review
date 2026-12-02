@@ -1,4 +1,4 @@
-import type { ReviewVerdict } from '@review-tool/core/comments';
+import type { ReviewVerdict } from '@graph-review/core/comments';
 import { useEffect, useState } from 'react';
 import { useAction } from '../../keymap/KeymapProvider.js';
 import { draftCommentCount, unsentDrafts } from '../../lib/comments.js';

@@ -1,5 +1,5 @@
 import { useKeymap, useKeymapVersion } from '../keymap/KeymapProvider.js';
-import { KeyLabel } from './KeyLabel.js';
+import { KeyList } from './KeyLabel.js';
 
 const CONTEXT_LABELS = {
   overview: 'overview',
@@ -17,18 +17,30 @@ export function HintBar() {
   return (
     <footer className="hint-bar" aria-label="Keyboard shortcuts">
       <span className="hint-bar__context">{CONTEXT_LABELS[context]}</span>
-      {registry.hints(context).map(({ action, available }) => (
+      {registry.hints(context).map((hint) => (
         <span
-          key={action.id}
-          className={`hint${available ? '' : ' is-unavailable'}`}
+          key={hint.id}
+          className={`hint${hint.available ? '' : ' is-unavailable'}`}
           title={
-            action.plannedFor
-              ? `${action.description} (planned for ${action.plannedFor})`
-              : action.description
+            hint.plannedFor
+              ? `${hint.description} (planned for ${hint.plannedFor})`
+              : hint.description
           }
         >
-          <KeyLabel value={action.keys[0] ?? ''} />
-          {action.label}
+          {hint.keys.every((keys) => keys.length === 1) ? (
+            // `J/K hunk`: one key per merged action
+            <span className="hint__keys">
+              <KeyList keys={hint.keys.map((keys) => keys[0] ?? '')} />
+            </span>
+          ) : (
+            // `←/h callers`, `↓/j ↑/k select`
+            hint.keys.map((keys, i) => (
+              <span key={i} className="hint__keys">
+                <KeyList keys={keys} />
+              </span>
+            ))
+          )}
+          {hint.label}
         </span>
       ))}
     </footer>

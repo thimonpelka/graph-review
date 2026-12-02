@@ -1,5 +1,5 @@
-import type { RemoteViewedState, ReviewSyncStatus } from '@review-tool/core';
-import { GitHubApiError, type PullRequestRef, type ViewedStateClient } from '@review-tool/github';
+import type { RemoteViewedState, ReviewSyncStatus } from '@graph-review/core';
+import { GitHubApiError, type PullRequestRef, type ViewedStateClient } from '@graph-review/github';
 
 export interface ViewedSyncOptions {
   client: ViewedStateClient;

@@ -1,6 +1,6 @@
-import type { DiffLine, FileDiff } from '@review-tool/core';
-import type { ReviewThread } from '@review-tool/core/comments';
-import type { CommentsStateResponse } from '@review-tool/core/protocol';
+import type { DiffLine, FileDiff } from '@graph-review/core';
+import type { ReviewThread } from '@graph-review/core/comments';
+import type { CommentsStateResponse } from '@graph-review/core/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   anchorLabel,

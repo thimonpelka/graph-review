@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import fastifyCompress from '@fastify/compress';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
-import type { ApiError, ApiEndpoints, ServerEvent } from '@review-tool/core';
-import { EVENTS_PATH } from '@review-tool/core';
-import { GitError } from '@review-tool/git';
-import { GhError, GitHubApiError } from '@review-tool/github';
+import type { ApiError, ApiEndpoints, ServerEvent } from '@graph-review/core';
+import { EVENTS_PATH } from '@graph-review/core';
+import { GitError } from '@graph-review/git';
+import { GhError, GitHubApiError } from '@graph-review/github';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { ZodError } from 'zod';
 import {
@@ -204,7 +204,7 @@ async function registerUi(app: FastifyInstance, webRoot: string | undefined): Pr
     if (index && existsSync(index)) return reply.sendFile('index.html');
     return reply
       .type('text/plain')
-      .send('review-tool API is running, but the web UI is not built. Run `npm run build`.');
+      .send('graph-review API is running, but the web UI is not built. Run `npm run build`.');
   });
 }
 

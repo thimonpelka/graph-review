@@ -1,9 +1,11 @@
 export {
+  createDefaultsMatcher,
   createMatcher,
   DEFAULT_GENERATED_PATTERNS,
   DEFAULT_TEST_PATTERNS,
   FileClassifier,
   isGeneratedContent,
+  type DefaultPatterns,
   type Matcher,
 } from './classify.js';
 export {
@@ -21,7 +23,7 @@ export {
   layerSchema,
   type BridgeConfig,
   type LayerConfig,
-  type ReviewToolConfig,
+  type GraphReviewConfig,
 } from './schema.js';
 export {
   renderConfigSuggestion,

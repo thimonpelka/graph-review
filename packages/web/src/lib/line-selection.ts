@@ -1,4 +1,4 @@
-import type { DiffSide, LinePick } from '@review-tool/core/comments';
+import type { DiffSide, LinePick } from '@graph-review/core/comments';
 import {
   useCallback,
   useId,

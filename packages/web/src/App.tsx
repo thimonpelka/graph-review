@@ -1,5 +1,5 @@
-import type { EdgeEndpoint, GraphEdge } from '@review-tool/core';
-import { commentCountsByPath } from '@review-tool/core/comments';
+import type { EdgeEndpoint, GraphEdge } from '@graph-review/core';
+import { commentCountsByPath } from '@graph-review/core/comments';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { useComments } from './api/useComments.js';
@@ -321,7 +321,7 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
     </button>
   );
   useEffect(() => {
-    if (POPPED_OUT) document.title = `${PANE_LABELS[POPPED_OUT]} · review-tool`;
+    if (POPPED_OUT) document.title = `${PANE_LABELS[POPPED_OUT]} · graph-review`;
   }, []);
 
   const fullScope =
@@ -397,7 +397,7 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
         )}
         {session?.config.error && (
           <div className="banner banner--warning">
-            .review-tool.yml is invalid, using defaults: {session.config.error}
+            .graph-review.yml is invalid, using defaults: {session.config.error}
           </div>
         )}
         <Panes

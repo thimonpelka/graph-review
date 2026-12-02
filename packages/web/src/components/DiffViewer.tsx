@@ -1,5 +1,5 @@
-import type { FileDiff } from '@review-tool/core';
-import type { LinePick } from '@review-tool/core/comments';
+import type { FileDiff } from '@graph-review/core';
+import type { LinePick } from '@graph-review/core/comments';
 import { DiffModeEnum, DiffView, SplitSide } from '@git-diff-view/react';
 import '@git-diff-view/react/styles/diff-view-pure.css';
 import { useMemo, useRef } from 'react';

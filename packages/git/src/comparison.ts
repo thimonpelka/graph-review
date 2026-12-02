@@ -1,4 +1,4 @@
-import type { ChangeSet, Comparison, ComparisonSpec } from '@review-tool/core';
+import type { ChangeSet, Comparison, ComparisonSpec } from '@graph-review/core';
 import { applyCommits } from './apply.js';
 import { readCommits } from './commits.js';
 import { diffTrees } from './diff.js';

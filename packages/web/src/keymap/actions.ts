@@ -3,22 +3,40 @@ import type { ActionDefinition } from './registry.js';
 /** Every keyboard action in the app. Components bind handlers by id. */
 export const ACTIONS = [
   // Navigation (everywhere outside overlays)
+  // In the overview, j/k move the selection like ↓/↑ (vim), so the hunk keys become J/K there
+  // and the file keys are left to ↓/j and ↑/k.
   {
     id: 'hunk.next',
     keys: ['j'],
+    contextKeys: { overview: ['J'] },
     label: 'next hunk',
-    description: 'Jump to the next change in the diff',
+    description: 'Jump to the next change in the diff (J in the overview)',
     hint: true,
+    hintGroup: 'hunk',
   },
   {
     id: 'hunk.prev',
     keys: ['k'],
+    contextKeys: { overview: ['K'] },
     label: 'prev hunk',
-    description: 'Jump to the previous change in the diff',
+    description: 'Jump to the previous change in the diff (K in the overview)',
     hint: true,
+    hintGroup: 'hunk',
   },
-  { id: 'file.next', keys: ['J'], label: 'next file', description: 'Open the next file' },
-  { id: 'file.prev', keys: ['K'], label: 'prev file', description: 'Open the previous file' },
+  {
+    id: 'file.next',
+    keys: ['J'],
+    contextKeys: { overview: [] },
+    label: 'next file',
+    description: 'Open the next file (in the overview: ↓ / j)',
+  },
+  {
+    id: 'file.prev',
+    keys: ['K'],
+    contextKeys: { overview: [] },
+    label: 'prev file',
+    description: 'Open the previous file (in the overview: ↑ / k)',
+  },
   {
     id: 'focus.toggle',
     keys: ['Tab'],
@@ -108,7 +126,7 @@ export const ACTIONS = [
   // Overview (call graph or file list)
   {
     id: 'graph.callers',
-    keys: ['ArrowLeft'],
+    keys: ['ArrowLeft', 'h'],
     label: 'callers',
     description: 'Go to the first caller of the selected symbol or file (pans the graph)',
     contexts: ['overview'],
@@ -116,7 +134,7 @@ export const ACTIONS = [
   },
   {
     id: 'graph.callees',
-    keys: ['ArrowRight'],
+    keys: ['ArrowRight', 'l'],
     label: 'callees',
     description: 'Go to the first callee of the selected symbol or file (pans the graph)',
     contexts: ['overview'],
@@ -124,18 +142,21 @@ export const ACTIONS = [
   },
   {
     id: 'overview.down',
-    keys: ['ArrowDown'],
+    keys: ['ArrowDown', 'j'],
     label: 'select',
     description: 'Select the next file (graph: next card left to right)',
     contexts: ['overview'],
     hint: true,
+    hintGroup: 'select',
   },
   {
     id: 'overview.up',
-    keys: ['ArrowUp'],
+    keys: ['ArrowUp', 'k'],
     label: 'select',
     description: 'Select the previous file',
     contexts: ['overview'],
+    hint: true,
+    hintGroup: 'select',
   },
   {
     id: 'overview.toggleMode',
@@ -157,33 +178,39 @@ export const ACTIONS = [
   // Commit picker
   {
     id: 'picker.down',
-    keys: ['ArrowDown'],
+    keys: ['ArrowDown', 'j'],
     label: 'move',
     description: 'Move the cursor down',
     contexts: ['picker'],
     hint: true,
+    hintGroup: 'move',
   },
   {
     id: 'picker.up',
-    keys: ['ArrowUp'],
+    keys: ['ArrowUp', 'k'],
     label: 'move',
     description: 'Move the cursor up',
     contexts: ['picker'],
+    hint: true,
+    hintGroup: 'move',
   },
   {
     id: 'picker.extendDown',
-    keys: ['Shift+ArrowDown'],
+    keys: ['Shift+ArrowDown', 'J'],
     label: 'extend',
     description: 'Extend the range selection down',
     contexts: ['picker'],
     hint: true,
+    hintGroup: 'extend',
   },
   {
     id: 'picker.extendUp',
-    keys: ['Shift+ArrowUp'],
+    keys: ['Shift+ArrowUp', 'K'],
     label: 'extend',
     description: 'Extend the range selection up',
     contexts: ['picker'],
+    hint: true,
+    hintGroup: 'extend',
   },
   {
     id: 'picker.toggle',
@@ -203,7 +230,7 @@ export const ACTIONS = [
   },
   {
     id: 'picker.sinceLastReview',
-    keys: ['l'],
+    keys: ['s'],
     label: 'since last review',
     description: 'Select the commits since your last submitted review (PR mode)',
     contexts: ['picker'],

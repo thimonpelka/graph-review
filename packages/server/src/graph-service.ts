@@ -2,10 +2,14 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Worker, type MessagePort } from 'node:worker_threads';
-import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
-import type { GraphPhase, GraphResponse } from '@review-tool/core';
-import { GitRepository } from '@review-tool/git';
-import { Store, type CacheTable } from '@review-tool/store';
+import {
+  createAnalysisHost,
+  createDefaultAnalyzers,
+  ProjectIndexer,
+} from '@graph-review/analyzers';
+import type { GraphPhase, GraphResponse } from '@graph-review/core';
+import { GitRepository } from '@graph-review/git';
+import { Store, type CacheTable } from '@graph-review/store';
 import { GraphBuilder, type GraphJob, type GraphRunOptions } from './graph.js';
 
 /** Computes call graphs; implementations run on the calling thread or in a worker thread. */
