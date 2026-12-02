@@ -62,6 +62,7 @@ describe('HTTP API', () => {
         ),
         reviewStore: Store.open(':memory:', [REVIEW_SCHEMA]),
         viewedClient: null,
+        commentsClient: null,
       },
     );
     app = await createApp({ session });

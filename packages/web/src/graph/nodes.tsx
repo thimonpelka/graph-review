@@ -1,7 +1,9 @@
 import type { SymbolKind } from '@review-tool/core';
+import type { FileCommentCounts } from '@review-tool/core/comments';
 import type { FileReview } from '@review-tool/core/protocol';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { createContext, memo, useContext } from 'react';
+import { CommentBadge } from '../components/comments/CommentBadge.js';
 import { StatusBadge } from '../components/StatusBadge.js';
 import { ChangedBadge, ViewedBox } from '../components/ViewedBox.js';
 import {
@@ -27,6 +29,8 @@ export const GraphActionsContext = createContext<GraphActions | null>(null);
 /** Review state of the graph's change set; separate from the layout so ticks do not relayout. */
 export interface GraphReview {
   files: Readonly<Record<string, FileReview>>;
+  /** Open threads and the viewer's drafts per path. */
+  comments: ReadonlyMap<string, FileCommentCounts>;
   setViewed(paths: readonly string[], viewed: boolean): void;
   setSymbolChecked(path: string, symbolId: string, checked: boolean): void;
 }
@@ -132,6 +136,7 @@ export const FileCardNode = memo(function FileCardNode({
           )}
           <span className="card__name">{name}</span>
           {fileReview?.status === 'changed-since-viewed' && <ChangedBadge />}
+          {node.changed && <CommentBadge counts={review?.comments.get(node.path)} />}
           {node.changed && (
             <span className="card__stats">
               <span className="add">+{node.additions}</span>{' '}

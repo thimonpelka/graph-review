@@ -1,7 +1,9 @@
+import type { FileCommentCounts } from '@review-tool/core/comments';
 import type { FileEntry, FileReview } from '@review-tool/core/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { sameFile } from '../../lib/file-groups.js';
 import { reviewOf } from '../../lib/review.js';
+import { CommentBadge } from '../comments/CommentBadge.js';
 import { StatusBadge } from '../StatusBadge.js';
 import { ChangedBadge, ViewedBox } from '../ViewedBox.js';
 import type { OverviewProps } from './types.js';
@@ -11,6 +13,7 @@ export function FileListOverview({
   selected,
   focused,
   review,
+  commentCounts,
   onSelect,
   onSetViewed,
 }: OverviewProps) {
@@ -73,6 +76,7 @@ export function FileListOverview({
                       key={file.path}
                       file={file}
                       review={reviewFor(file.path)}
+                      comments={commentCounts.get(file.path)}
                       selected={sameFile(selected, { changeSetId: cs.id, path: file.path })}
                       onClick={() => onSelect({ changeSetId: cs.id, path: file.path })}
                       onViewed={(viewed) => onSetViewed(cs.id, [file.path], viewed)}
@@ -90,12 +94,14 @@ export function FileListOverview({
 function FileRow({
   file,
   review,
+  comments,
   selected,
   onClick,
   onViewed,
 }: {
   file: FileEntry;
   review: FileReview | null;
+  comments: FileCommentCounts | undefined;
   selected: boolean;
   onClick(): void;
   onViewed(viewed: boolean): void;
@@ -117,7 +123,10 @@ function FileRow({
       <StatusBadge status={file.status} />
       <span className="file-row__name">{name}</span>
       <span className="file-row__dir">{dir}</span>
-      <span>{review?.status === 'changed-since-viewed' && <ChangedBadge />}</span>
+      <span className="file-row__badges">
+        {review?.status === 'changed-since-viewed' && <ChangedBadge />}
+        <CommentBadge counts={comments} />
+      </span>
       <span className="file-row__stats">
         {file.binary ? (
           <span className="muted">bin</span>

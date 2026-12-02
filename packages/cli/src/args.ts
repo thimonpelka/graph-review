@@ -18,6 +18,9 @@ Options:
   --remote <name>   Remote to fetch missing PR refs from (default: origin)
   --port <number>   Port to listen on (default: random free port)
   --no-github-sync  PR mode: keep viewed state local instead of syncing it with GitHub
+  --read-only-github
+                    PR mode: read threads from GitHub but never write to it (viewed state
+                    stays local; commenting, resolving and submitting are disabled)
   --no-open         Do not open the browser
   --verbose         Log HTTP requests
   -h, --help        Show this help
@@ -29,6 +32,7 @@ export interface CliOptions {
   port: number;
   open: boolean;
   githubSync: boolean;
+  readOnlyGitHub: boolean;
   remote: string;
   verbose: boolean;
   configFile: string | null;
@@ -60,6 +64,7 @@ export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
         port: { type: 'string' },
         'no-open': { type: 'boolean', default: false },
         'no-github-sync': { type: 'boolean', default: false },
+        'read-only-github': { type: 'boolean', default: false },
         verbose: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
         version: { type: 'boolean', short: 'v', default: false },
@@ -85,6 +90,7 @@ export function parseCliArgs(argv: readonly string[], cwd: string): CliCommand {
       port: parsePort(values.port),
       open: !values['no-open'],
       githubSync: !values['no-github-sync'],
+      readOnlyGitHub: values['read-only-github'],
       remote: values.remote,
       verbose: values.verbose,
       configFile: values.config === undefined ? null : resolve(cwd, values.config),

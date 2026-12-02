@@ -11,6 +11,7 @@ import type {
 import type { FileCategory, FileDiff, FileDiffSummary } from '../model/diff.js';
 import type { Graph } from '../model/graph.js';
 import type { FileReviewStatus } from '../review/index.js';
+import type { LineAnchor, RepositoryRef, ReviewThread, ReviewVerdict } from '../comments/index.js';
 
 export type { FileCategory, FileReviewStatus };
 
@@ -213,6 +214,95 @@ export interface SetSymbolCheckedRequest {
   checked: boolean;
 }
 
+export interface PendingReviewInfo {
+  id: string;
+  /** Commit GitHub anchors the review's comments to. */
+  commitSha: string;
+}
+
+export interface CommentsStateResponse {
+  /** Increases with every state the server hands out; clients drop older ones. */
+  version: number;
+  /** Why comments are not available (not a PR); null when they are. */
+  unavailable: string | null;
+  /** GitHub writes are blocked (`--read-only-github`). */
+  readOnly: boolean;
+  status: ReviewSyncStatus | null;
+  error: string | null;
+  /** ISO-8601 time of the last successful fetch. */
+  fetchedAt: string | null;
+  viewer: string | null;
+  pullRequestAuthor: string | null;
+  repository: RepositoryRef | null;
+  /** Commit new comments are anchored to: the PR head this session reviews. */
+  headSha: string | null;
+  /** GitHub's current PR head; differs from `headSha` after a push. */
+  remoteHeadSha: string | null;
+  /** The viewer's unsubmitted review that collects new comments, once one exists. */
+  pendingReview: PendingReviewInfo | null;
+  threads: ReviewThread[];
+}
+
+export interface AddThreadRequest {
+  path: string;
+  body: string;
+  /** Line or range in the PR diff; null comments on the whole file. */
+  anchor: LineAnchor | null;
+}
+
+export interface AddReplyRequest {
+  threadId: string;
+  body: string;
+}
+
+export interface UpdateCommentRequest {
+  commentId: string;
+  body: string;
+}
+
+export interface DeleteCommentRequest {
+  commentId: string;
+}
+
+export interface ResolveThreadRequest {
+  threadId: string;
+  resolved: boolean;
+}
+
+export interface SubmitReviewRequest {
+  verdict: ReviewVerdict;
+  body: string;
+}
+
+/** Code outside the PR diff that a top-level PR comment links to. */
+export interface CodeReference {
+  changeSet: string;
+  path: string;
+  /** `base` links the old side of the change set, `head` the new side. */
+  side: 'base' | 'head';
+  /** Omitted to link the whole file. */
+  lines?: { start: number; end: number };
+}
+
+export interface PullRequestCommentRequest {
+  body: string;
+  reference: CodeReference;
+}
+
+/** Result of a write that is visible to others at once. */
+export interface PublishedResponse {
+  url: string | null;
+  comments: CommentsStateResponse;
+}
+
+export interface MarkdownPreviewRequest {
+  text: string;
+}
+
+export interface MarkdownPreviewResponse {
+  html: string;
+}
+
 export interface ApiError {
   error: string;
   message: string;
@@ -244,6 +334,58 @@ export interface ApiEndpoints {
   };
   /** Refetches GitHub's viewed state in the background; responds immediately. */
   'POST /api/review/refresh': { query: undefined; body: undefined; response: ReviewStateResponse };
+  'GET /api/comments': { query: undefined; body: undefined; response: CommentsStateResponse };
+  /** Refetches threads in the background; responds immediately. */
+  'POST /api/comments/refresh': {
+    query: undefined;
+    body: undefined;
+    response: CommentsStateResponse;
+  };
+  /** Adds a thread to the pending review (created on first use). */
+  'POST /api/comments/threads': {
+    query: undefined;
+    body: AddThreadRequest;
+    response: CommentsStateResponse;
+  };
+  /** Adds a reply to the pending review. */
+  'POST /api/comments/replies': {
+    query: undefined;
+    body: AddReplyRequest;
+    response: CommentsStateResponse;
+  };
+  'POST /api/comments/update': {
+    query: undefined;
+    body: UpdateCommentRequest;
+    response: CommentsStateResponse;
+  };
+  'POST /api/comments/delete': {
+    query: undefined;
+    body: DeleteCommentRequest;
+    response: CommentsStateResponse;
+  };
+  'POST /api/comments/resolve': {
+    query: undefined;
+    body: ResolveThreadRequest;
+    response: CommentsStateResponse;
+  };
+  /** Submits the pending review, or files a review without inline comments. */
+  'POST /api/comments/submit': {
+    query: undefined;
+    body: SubmitReviewRequest;
+    response: PublishedResponse;
+  };
+  /** Posts a top-level PR comment with a permalink at once (not a draft). */
+  'POST /api/comments/pr-comment': {
+    query: undefined;
+    body: PullRequestCommentRequest;
+    response: PublishedResponse;
+  };
+  /** Renders Markdown the way GitHub will. */
+  'POST /api/comments/preview': {
+    query: undefined;
+    body: MarkdownPreviewRequest;
+    response: MarkdownPreviewResponse;
+  };
 }
 
 export type ApiRoute = keyof ApiEndpoints;
@@ -258,4 +400,5 @@ export type ServerEvent =
   | { type: 'review-changed'; review: ReviewStateResponse }
   /** A GitHub write failed for good; the file's state was rolled back. */
   | { type: 'review-sync-failed'; path: string; viewed: boolean; message: string }
+  | { type: 'comments-changed'; comments: CommentsStateResponse }
   | { type: 'error'; message: string };

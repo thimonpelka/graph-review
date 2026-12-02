@@ -1,8 +1,11 @@
 import { basename } from 'node:path';
 import type {
+  AddReplyRequest,
+  AddThreadRequest,
   BlobResponse,
   ChangeSet,
   CommitInfo,
+  CommentsStateResponse,
   CommitListResponse,
   Comparison,
   ComparisonInfo,
@@ -12,7 +15,10 @@ import type {
   FileListResponse,
   GraphProgress,
   GraphResponse,
+  PublishedResponse,
+  PullRequestCommentRequest,
   PullRequestInfo,
+  ResolveThreadRequest,
   ReviewStateResponse,
   ScopeInfo,
   SelectComparisonRequest,
@@ -20,6 +26,7 @@ import type {
   SessionInfo,
   SetSymbolCheckedRequest,
   SetViewedRequest,
+  SubmitReviewRequest,
 } from '@review-tool/core';
 import { reviewScopeKey, summarizeFileDiff } from '@review-tool/core';
 import type { ProjectIndexer } from '@review-tool/analyzers';
@@ -37,11 +44,16 @@ import {
   type GitRepository,
   type RefsSpec,
 } from '@review-tool/git';
-import { pullRequestRef, type ViewedStateClient } from '@review-tool/github';
+import {
+  pullRequestRef,
+  type ReviewCommentsClient,
+  type ViewedStateClient,
+} from '@review-tool/github';
 import { ReviewStateTable, type Store } from '@review-tool/store';
-import { NotFoundError } from './errors.js';
+import { CommentsTracker } from './comments.js';
+import { BadRequestError, NotFoundError } from './errors.js';
 import { GraphBuilder } from './graph.js';
-import { resolvePullRequest } from './pull-request.js';
+import { resolvePullRequest, type ResolvedPullRequest } from './pull-request.js';
 import { ReviewTracker } from './review.js';
 
 export interface SessionOptions {
@@ -60,11 +72,23 @@ export interface SessionOptions {
   viewedClient: ViewedStateClient | null;
   /** Retry waits for failed GitHub writes (default: 1 s, 4 s, 15 s). */
   syncRetryDelaysMs?: readonly number[];
+  /** Review threads and the pending review in PR mode; null disables comments. */
+  commentsClient: ReviewCommentsClient | null;
+  /** Tells the UI that GitHub writes are blocked (the clients enforce it). */
+  readOnlyGitHub?: boolean;
+  /** Background refetch of threads (default 60 s); null disables it. */
+  commentsRefreshMs?: number | null;
+  /** Looks up a PR and makes its commits available (default: via `gh`; replaced in tests). */
+  resolvePullRequest?: (
+    repo: GitRepository,
+    number: number,
+    remote: string,
+  ) => Promise<ResolvedPullRequest>;
 }
 
 export type ReviewEvent = Extract<
   ServerEvent,
-  { type: 'review-changed' } | { type: 'review-sync-failed' }
+  { type: 'review-changed' } | { type: 'review-sync-failed' } | { type: 'comments-changed' }
 >;
 
 interface Scope {
@@ -74,6 +98,7 @@ interface Scope {
   config: LoadedConfig;
   classifier: FileClassifier;
   review: ReviewTracker;
+  comments: CommentsTracker | null;
 }
 
 type Listener = (session: SessionInfo) => void;
@@ -81,6 +106,7 @@ type ProgressListener = (progress: GraphProgress) => void;
 type ReviewListener = (event: ReviewEvent) => void;
 
 const DEFAULT_RETRY_DELAYS_MS = [1000, 4000, 15_000];
+const DEFAULT_COMMENTS_REFRESH_MS = 60_000;
 
 /** A review session: one repository plus the comparison being reviewed. */
 export class ReviewSession {
@@ -93,6 +119,7 @@ export class ReviewSession {
   private readonly progressListeners = new Set<ProgressListener>();
   private readonly reviewListeners = new Set<ReviewListener>();
   private reviewVersion = 0;
+  private commentsVersion = 0;
   private readonly graphBuilder: GraphBuilder;
 
   private constructor(
@@ -150,8 +177,94 @@ export class ReviewSession {
   }
 
   /** Settles pending GitHub traffic of the current scope. */
-  reviewIdle(): Promise<void> {
-    return this.scope.review.idle();
+  async reviewIdle(): Promise<void> {
+    await Promise.all([this.scope.review.idle(), this.scope.comments?.idle()]);
+  }
+
+  comments(): CommentsStateResponse {
+    const tracker = this.scope.comments;
+    const version = ++this.commentsVersion;
+    if (tracker) return { version, unavailable: null, ...tracker.state() };
+    return {
+      version,
+      unavailable: this.scope.info.pullRequest
+        ? 'Comments are turned off for this session.'
+        : 'Comments need a GitHub pull request: start review-tool with --pr <number>.',
+      readOnly: !!this.options.readOnlyGitHub,
+      status: null,
+      error: null,
+      fetchedAt: null,
+      viewer: null,
+      pullRequestAuthor: null,
+      repository: null,
+      headSha: null,
+      remoteHeadSha: null,
+      pendingReview: null,
+      threads: [],
+    };
+  }
+
+  /** Refetches review threads in the background. */
+  refreshComments(): CommentsStateResponse {
+    void this.scope.comments?.refresh();
+    return this.comments();
+  }
+
+  async addThread(request: AddThreadRequest): Promise<CommentsStateResponse> {
+    await this.commentsTracker().addThread(request);
+    return this.comments();
+  }
+
+  async addReply(request: AddReplyRequest): Promise<CommentsStateResponse> {
+    await this.commentsTracker().addReply(request);
+    return this.comments();
+  }
+
+  async updateComment(commentId: string, body: string): Promise<CommentsStateResponse> {
+    await this.commentsTracker().updateComment(commentId, body);
+    return this.comments();
+  }
+
+  async deleteComment(commentId: string): Promise<CommentsStateResponse> {
+    await this.commentsTracker().deleteComment(commentId);
+    return this.comments();
+  }
+
+  async setThreadResolved(request: ResolveThreadRequest): Promise<CommentsStateResponse> {
+    await this.commentsTracker().setResolved(request);
+    return this.comments();
+  }
+
+  async submitReview(request: SubmitReviewRequest): Promise<PublishedResponse> {
+    const url = await this.commentsTracker().submit(request);
+    return { url, comments: this.comments() };
+  }
+
+  /** Posts a PR comment linking code outside the diff, at a commit GitHub knows. */
+  async postPullRequestComment(request: PullRequestCommentRequest): Promise<PublishedResponse> {
+    const tracker = this.commentsTracker();
+    const { reference } = request;
+    const changeSet = this.changeSet(reference.changeSet);
+    const rev = reference.side === 'head' ? changeSet.headRev : changeSet.baseRev;
+    // Combined commit selections end in a synthesized tree, which GitHub cannot link to.
+    const sha = await this.repo.tryResolveCommit(rev);
+    if (!sha || sha !== rev) {
+      throw new BadRequestError(
+        'this code has no commit on GitHub (combined commit selection); select a contiguous range or all commits',
+      );
+    }
+    const url = await tracker.postWithPermalink(sha, reference.path, reference.lines, request.body);
+    return { url, comments: this.comments() };
+  }
+
+  renderMarkdown(text: string): Promise<string> {
+    return this.commentsTracker().renderMarkdown(text);
+  }
+
+  private commentsTracker(): CommentsTracker {
+    const tracker = this.scope.comments;
+    if (!tracker) throw new BadRequestError(this.comments().unavailable ?? 'comments unavailable');
+    return tracker;
   }
 
   info(): SessionInfo {
@@ -201,9 +314,10 @@ export class ReviewSession {
     return graph;
   }
 
-  /** Stops background graph work (the session is shutting down). */
+  /** Stops background work (the session is shutting down). */
   close(): void {
     this.graphAbort.abort();
+    this.scope.comments?.dispose();
   }
 
   private async computeGraph(changeSet: ChangeSet, signal: AbortSignal): Promise<GraphResponse> {
@@ -267,6 +381,8 @@ export class ReviewSession {
       : await loadConfigAtRevision(this.repo, comparison.baseSha);
     const label = pullRequest ? `#${pullRequest.number} ${pullRequest.title}` : comparison.label;
     const review = await this.createReviewTracker(spec, comparison, pullRequest);
+    const comments = this.createCommentsTracker(comparison, pullRequest);
+    this.scope?.comments?.dispose();
     this.scope = {
       info: { spec, label, baseSha: comparison.baseSha, headSha: comparison.headSha, pullRequest },
       comparison: { ...comparison, spec, label },
@@ -274,9 +390,36 @@ export class ReviewSession {
       config,
       classifier: new FileClassifier(config.config),
       review,
+      comments,
     };
     this.setComparison(this.scope.comparison);
     review.refresh();
+    void comments?.refresh();
+  }
+
+  private createCommentsTracker(
+    comparison: Comparison,
+    pullRequest: PullRequestInfo | null,
+  ): CommentsTracker | null {
+    const client = this.options.commentsClient;
+    if (!pullRequest || !client) return null;
+    const tracker: CommentsTracker = new CommentsTracker({
+      client,
+      pr: pullRequestRef(pullRequest),
+      scope: comparison,
+      readOnly: !!this.options.readOnlyGitHub,
+      refreshIntervalMs:
+        this.options.commentsRefreshMs === undefined
+          ? DEFAULT_COMMENTS_REFRESH_MS
+          : this.options.commentsRefreshMs,
+      // A replaced scope's tracker may still settle requests; only the current one reports.
+      onChange: () => {
+        if (this.scope.comments === tracker) {
+          this.emitReview({ type: 'comments-changed', comments: this.comments() });
+        }
+      },
+    });
+    return tracker;
   }
 
   private async createReviewTracker(
@@ -333,7 +476,8 @@ export class ReviewSession {
     spec: ComparisonSpec,
   ): Promise<{ pullRequest: PullRequestInfo | null; resolvable: RefsSpec | CommitsSpec }> {
     if (spec.kind !== 'pr') return { pullRequest: null, resolvable: spec };
-    const resolved = await resolvePullRequest(this.repo, spec.number, this.options.remote);
+    const resolve = this.options.resolvePullRequest ?? resolvePullRequest;
+    const resolved = await resolve(this.repo, spec.number, this.options.remote);
     return { pullRequest: resolved.pr, resolvable: resolved.spec };
   }
 

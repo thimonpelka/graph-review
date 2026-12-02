@@ -1,8 +1,11 @@
 import type { FileDiff } from '@review-tool/core';
-import { DiffModeEnum, DiffView } from '@git-diff-view/react';
+import type { LinePick } from '@review-tool/core/comments';
+import { DiffModeEnum, DiffView, SplitSide } from '@git-diff-view/react';
 import '@git-diff-view/react/styles/diff-view-pure.css';
 import { useMemo, useRef } from 'react';
 import { useAction } from '../keymap/KeymapProvider.js';
+import type { FileThreads, LineItems } from '../lib/comments.js';
+import { LineComments } from './comments/Threads.js';
 import { normalizeContent, toUnifiedDiffText } from '../lib/diff-text.js';
 import { languageOf } from '../lib/language.js';
 
@@ -14,9 +17,31 @@ export interface DiffViewerProps {
   mode: 'split' | 'unified';
   wrap: boolean;
   theme: 'light' | 'dark';
+  /** Threads and new-comment editors at their lines; null when comments are not inline. */
+  lineItems: FileThreads['inline'] | null;
+  /** Show the "+" button on diff lines. */
+  canAddComment: boolean;
+  onAddComment(line: LinePick): void;
 }
 
-export function DiffViewer({ file, oldContent, newContent, mode, wrap, theme }: DiffViewerProps) {
+type ExtendData = Record<string, { data: LineItems }>;
+
+function toExtendData(items: ReadonlyMap<number, LineItems>): ExtendData {
+  return Object.fromEntries([...items].map(([line, data]) => [String(line), { data }]));
+}
+
+export function DiffViewer(props: DiffViewerProps) {
+  const {
+    file,
+    oldContent,
+    newContent,
+    mode,
+    wrap,
+    theme,
+    lineItems,
+    canAddComment,
+    onAddComment,
+  } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const data = useMemo(
     () => ({
@@ -35,6 +60,14 @@ export function DiffViewer({ file, oldContent, newContent, mode, wrap, theme }: 
     [file, oldContent, newContent],
   );
 
+  const extendData = useMemo(
+    () =>
+      lineItems
+        ? { oldFile: toExtendData(lineItems.LEFT), newFile: toExtendData(lineItems.RIGHT) }
+        : undefined,
+    [lineItems],
+  );
+
   useAction('hunk.next', () => jumpToChange(containerRef.current, 1));
   useAction('hunk.prev', () => jumpToChange(containerRef.current, -1));
 
@@ -48,6 +81,12 @@ export function DiffViewer({ file, oldContent, newContent, mode, wrap, theme }: 
         diffViewHighlight
         diffViewWrap={wrap}
         diffViewFontSize={13}
+        diffViewAddWidget={canAddComment}
+        onAddWidgetClick={(line, side) =>
+          onAddComment({ side: side === SplitSide.old ? 'LEFT' : 'RIGHT', line })
+        }
+        {...(extendData ? { extendData } : {})}
+        renderExtendLine={({ data }: { data: LineItems }) => <LineComments items={data} />}
       />
     </div>
   );

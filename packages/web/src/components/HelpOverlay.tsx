@@ -6,6 +6,8 @@ const SECTIONS: { title: string; matches(action: ActionDefinition): boolean }[] 
   { title: 'Everywhere', matches: (a) => !a.contexts },
   { title: 'Overview (graph / files)', matches: (a) => contextOf(a) === 'overview' },
   { title: 'Commit picker', matches: (a) => contextOf(a) === 'picker' },
+  { title: 'Comment editor', matches: (a) => contextOf(a) === 'editor' },
+  { title: 'Finish review', matches: (a) => contextOf(a) === 'finish' },
 ];
 
 function contextOf(action: ActionDefinition): KeyContext | undefined {

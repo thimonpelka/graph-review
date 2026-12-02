@@ -19,7 +19,7 @@ export default defineConfig({
     // Tests run against sources, so no build is needed first.
     alias: [
       {
-        find: /^@review-tool\/core\/(protocol|review)$/,
+        find: /^@review-tool\/core\/(protocol|review|comments)$/,
         replacement: `${packagesDir}core/src/$1/index.ts`,
       },
       {

@@ -1,15 +1,23 @@
-import type { ReviewSyncInfo, SessionInfo } from '@review-tool/core/protocol';
+import type {
+  CommentsStateResponse,
+  ReviewSyncInfo,
+  SessionInfo,
+} from '@review-tool/core/protocol';
 import type { ReviewCounter } from '@review-tool/core/review';
 
 export interface TopBarProps {
   session: SessionInfo | null;
   counter: ReviewCounter;
   sync: ReviewSyncInfo | null;
+  comments: CommentsStateResponse | null;
+  /** The viewer's pending comments. */
+  draftCount: number;
   loading: boolean;
   theme: 'light' | 'dark';
   onOpenPicker(): void;
   onNextUnreviewed(): void;
   onRefreshReview(): void;
+  onFinishReview(): void;
   onToggleTheme(): void;
 }
 
@@ -29,11 +37,14 @@ export function TopBar({
   session,
   counter,
   sync,
+  comments,
+  draftCount,
   loading,
   theme,
   onOpenPicker,
   onNextUnreviewed,
   onRefreshReview,
+  onFinishReview,
   onToggleTheme,
 }: TopBarProps) {
   const pr = session?.scope.pullRequest;
@@ -94,6 +105,25 @@ export function TopBar({
         Next unreviewed ›
       </button>
       {sync && <SyncIndicator sync={sync} onRefresh={onRefreshReview} />}
+      {comments?.readOnly && (
+        <span
+          className="sync sync--local"
+          title="Started with --read-only-github: nothing is written to GitHub"
+        >
+          read-only
+        </span>
+      )}
+      {comments && !comments.unavailable && (
+        <button
+          type="button"
+          className="top-bar__button top-bar__finish"
+          onClick={onFinishReview}
+          title={`Finish your review (f)${comments.fetchedAt ? `. Threads fetched ${new Date(comments.fetchedAt).toLocaleTimeString()}` : ''}`}
+        >
+          Finish review
+          {draftCount > 0 && <span className="top-bar__count">{draftCount}</span>}
+        </button>
+      )}
       <button
         type="button"
         className="icon-button"

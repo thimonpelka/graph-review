@@ -1,12 +1,21 @@
 import type {
+  AddReplyRequest,
+  AddThreadRequest,
   BlobQuery,
   CommitListQuery,
   ComparisonSpec,
+  DeleteCommentRequest,
   FileDiffQuery,
   GraphQuery,
+  LineAnchor,
+  MarkdownPreviewRequest,
+  PullRequestCommentRequest,
+  ResolveThreadRequest,
   SelectComparisonRequest,
   SetSymbolCheckedRequest,
   SetViewedRequest,
+  SubmitReviewRequest,
+  UpdateCommentRequest,
 } from '@review-tool/core';
 import { z } from 'zod';
 
@@ -62,4 +71,67 @@ export const setSymbolCheckedSchema: z.ZodType<SetSymbolCheckedRequest> = z.obje
   path: repoPath,
   symbolId: z.string().min(1).max(8192),
   checked: z.boolean(),
+});
+
+const commentBody = z.string().max(65_536);
+const nodeId = z.string().min(1).max(256);
+const diffSide = z.enum(['LEFT', 'RIGHT']);
+const lineNumber = z.number().int().positive();
+
+const lineAnchorSchema: z.ZodType<LineAnchor> = z
+  .object({
+    side: diffSide,
+    line: lineNumber,
+    startSide: diffSide.optional(),
+    startLine: lineNumber.optional(),
+  })
+  .refine((a) => a.startSide === undefined || a.startLine !== undefined, {
+    message: 'startSide needs startLine',
+  });
+
+export const addThreadSchema: z.ZodType<AddThreadRequest> = z.object({
+  path: repoPath,
+  body: commentBody,
+  anchor: lineAnchorSchema.nullable(),
+});
+
+export const addReplySchema: z.ZodType<AddReplyRequest> = z.object({
+  threadId: nodeId,
+  body: commentBody,
+});
+
+export const updateCommentSchema: z.ZodType<UpdateCommentRequest> = z.object({
+  commentId: nodeId,
+  body: commentBody,
+});
+
+export const deleteCommentSchema: z.ZodType<DeleteCommentRequest> = z.object({
+  commentId: nodeId,
+});
+
+export const resolveThreadSchema: z.ZodType<ResolveThreadRequest> = z.object({
+  threadId: nodeId,
+  resolved: z.boolean(),
+});
+
+export const submitReviewSchema: z.ZodType<SubmitReviewRequest> = z.object({
+  verdict: z.enum(['COMMENT', 'APPROVE', 'REQUEST_CHANGES']),
+  body: commentBody,
+});
+
+export const pullRequestCommentSchema: z.ZodType<PullRequestCommentRequest> = z.object({
+  body: commentBody,
+  reference: z.object({
+    changeSet: z.string().min(1),
+    path: repoPath,
+    side: z.enum(['base', 'head']),
+    lines: z
+      .object({ start: lineNumber, end: lineNumber })
+      .refine((l) => l.start <= l.end, { message: 'start must not exceed end' })
+      .optional(),
+  }),
+});
+
+export const markdownPreviewSchema: z.ZodType<MarkdownPreviewRequest> = z.object({
+  text: commentBody,
 });

@@ -2,7 +2,11 @@ import { join } from 'node:path';
 import { createAnalysisHost, createDefaultAnalyzers, ProjectIndexer } from '@review-tool/analyzers';
 import type { ComparisonSpec } from '@review-tool/core';
 import { GitRepository } from '@review-tool/git';
-import { GitHubViewedStateClient } from '@review-tool/github';
+import {
+  GitHubReviewCommentsClient,
+  GitHubViewedStateClient,
+  ReadOnlyReviewCommentsClient,
+} from '@review-tool/github';
 import { REVIEW_SCHEMA, reviewToolHome, Store } from '@review-tool/store';
 import { createApp } from './app.js';
 import { ReviewSession } from './session.js';
@@ -20,6 +24,8 @@ export interface StartOptions {
   configFile?: string;
   /** Sync viewed state with GitHub in PR mode (default true); false keeps it local. */
   githubSync?: boolean;
+  /** Read from GitHub but never write: viewed state stays local, comment writes are rejected. */
+  readOnlyGitHub?: boolean;
 }
 
 export interface RunningServer {
@@ -47,6 +53,8 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
     reviewStore.close();
     await repo.dispose();
   };
+  const readOnly = options.readOnlyGitHub === true;
+  const comments = new GitHubReviewCommentsClient();
   try {
     const session = await ReviewSession.create(repo, options.spec, {
       version: options.version,
@@ -54,7 +62,9 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
       maxBlobBytes: 8 * 1024 * 1024,
       indexer,
       reviewStore,
-      viewedClient: options.githubSync === false ? null : new GitHubViewedStateClient(),
+      viewedClient: options.githubSync === false || readOnly ? null : new GitHubViewedStateClient(),
+      commentsClient: readOnly ? new ReadOnlyReviewCommentsClient(comments) : comments,
+      readOnlyGitHub: readOnly,
       ...(options.configFile ? { configFile: options.configFile } : {}),
     });
     const app = await createApp({

@@ -5,19 +5,27 @@ import fastifyWebsocket from '@fastify/websocket';
 import type { ApiError, ApiEndpoints, ServerEvent } from '@review-tool/core';
 import { EVENTS_PATH } from '@review-tool/core';
 import { GitError } from '@review-tool/git';
-import { GhError } from '@review-tool/github';
+import { GhError, GitHubApiError } from '@review-tool/github';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { ZodError } from 'zod';
 import {
+  addReplySchema,
+  addThreadSchema,
   blobQuerySchema,
   commitListQuerySchema,
+  deleteCommentSchema,
   fileDiffQuerySchema,
   graphQuerySchema,
+  markdownPreviewSchema,
+  pullRequestCommentSchema,
+  resolveThreadSchema,
   selectComparisonSchema,
   setSymbolCheckedSchema,
   setViewedSchema,
+  submitReviewSchema,
+  updateCommentSchema,
 } from './schemas.js';
-import { NotFoundError } from './errors.js';
+import { BadRequestError, NotFoundError } from './errors.js';
 import type { ReviewSession } from './session.js';
 
 export interface AppOptions {
@@ -111,6 +119,63 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     session.refreshReview(),
   );
 
+  app.get('/api/comments', async (): Promise<Response<'GET /api/comments'>> => session.comments());
+
+  app.post('/api/comments/refresh', async (): Promise<Response<'POST /api/comments/refresh'>> =>
+    session.refreshComments(),
+  );
+
+  app.post(
+    '/api/comments/threads',
+    async (request): Promise<Response<'POST /api/comments/threads'>> =>
+      session.addThread(addThreadSchema.parse(request.body)),
+  );
+
+  app.post(
+    '/api/comments/replies',
+    async (request): Promise<Response<'POST /api/comments/replies'>> =>
+      session.addReply(addReplySchema.parse(request.body)),
+  );
+
+  app.post(
+    '/api/comments/update',
+    async (request): Promise<Response<'POST /api/comments/update'>> => {
+      const body = updateCommentSchema.parse(request.body);
+      return session.updateComment(body.commentId, body.body);
+    },
+  );
+
+  app.post(
+    '/api/comments/delete',
+    async (request): Promise<Response<'POST /api/comments/delete'>> =>
+      session.deleteComment(deleteCommentSchema.parse(request.body).commentId),
+  );
+
+  app.post(
+    '/api/comments/resolve',
+    async (request): Promise<Response<'POST /api/comments/resolve'>> =>
+      session.setThreadResolved(resolveThreadSchema.parse(request.body)),
+  );
+
+  app.post(
+    '/api/comments/submit',
+    async (request): Promise<Response<'POST /api/comments/submit'>> =>
+      session.submitReview(submitReviewSchema.parse(request.body)),
+  );
+
+  app.post(
+    '/api/comments/pr-comment',
+    async (request): Promise<Response<'POST /api/comments/pr-comment'>> =>
+      session.postPullRequestComment(pullRequestCommentSchema.parse(request.body)),
+  );
+
+  app.post(
+    '/api/comments/preview',
+    async (request): Promise<Response<'POST /api/comments/preview'>> => ({
+      html: await session.renderMarkdown(markdownPreviewSchema.parse(request.body).text),
+    }),
+  );
+
   await registerUi(app, options.webRoot);
   return app;
 }
@@ -146,6 +211,11 @@ function sendError(reply: FastifyReply, error: unknown): FastifyReply {
   }
   if (error instanceof NotFoundError)
     return reply.code(404).send(apiError('not_found', error.message));
+  if (error instanceof BadRequestError)
+    return reply.code(400).send(apiError('bad_request', error.message));
+  // GitHub refused or failed: report its message as is, e.g. "Can not approve your own pull request".
+  if (error instanceof GitHubApiError)
+    return reply.code(502).send(apiError('github_error', `GitHub: ${error.message}`));
   if (error instanceof GitError || error instanceof GhError)
     return reply.code(422).send(apiError('git_error', error.message));
   const status = (error as { statusCode?: number }).statusCode ?? 500;

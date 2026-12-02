@@ -1,3 +1,4 @@
+import type { FileCommentCounts } from '@review-tool/core/comments';
 import type { ReviewStateResponse } from '@review-tool/core/protocol';
 import type { ChangeSetGroups, FileRef } from '../../lib/file-groups.js';
 
@@ -7,6 +8,8 @@ export interface OverviewProps {
   selected: FileRef | null;
   focused: boolean;
   review: ReviewStateResponse | null;
+  /** Open threads and the viewer's drafts per path. */
+  commentCounts: ReadonlyMap<string, FileCommentCounts>;
   onSelect(ref: FileRef): void;
   onSetViewed(changeSetId: string, paths: readonly string[], viewed: boolean): void;
 }

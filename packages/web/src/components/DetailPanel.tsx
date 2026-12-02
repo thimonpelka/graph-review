@@ -1,9 +1,15 @@
 import type { CodeSymbol, FileDiff } from '@review-tool/core';
+import type { LinePick } from '@review-tool/core/comments';
 import type { BlobResponse, FileDiffResponse, FileReview } from '@review-tool/core/protocol';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client.js';
+import { useAction } from '../keymap/KeymapProvider.js';
+import { commentTarget, fileThreads, type FileThreads, type LineRange } from '../lib/comments.js';
 import type { ChangeSetGroups, FileRef } from '../lib/file-groups.js';
+import { useLineSelection } from '../lib/line-selection.js';
 import { scrollToLine } from '../lib/scroll-to-line.js';
+import { useCommentsUi } from './comments/CommentsContext.js';
+import { FileComments } from './comments/FileComments.js';
 import { RelationList, type Relations } from './RelationList.js';
 import { SourceView } from './SourceView.js';
 import { StatusBadge } from './StatusBadge.js';
@@ -33,6 +39,8 @@ export interface DetailPanelProps {
   changeSet: ChangeSetGroups | null;
   /** Whether the file is part of the change set (else it is a context file from the graph). */
   inDiff: boolean;
+  /** All commits of the PR are shown, so diff lines are the PR's lines (inline comments). */
+  fullScope: boolean;
   relations: Relations | null;
   /** Review state of the selected file; null for context files. */
   review: FileReview | null;
@@ -82,6 +90,8 @@ export function DetailPanel(props: DetailPanelProps) {
   const [result, setResult] = useState<LoadResult | null>(null);
   const [forcedLarge, setForcedLarge] = useState<FileRef | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const ui = useCommentsUi();
+  const lines = useLineSelection(bodyRef, `${selected?.changeSetId}\0${selected?.path}`);
 
   useEffect(() => {
     if (!selected || !changeSet) return undefined;
@@ -98,6 +108,67 @@ export function DetailPanel(props: DetailPanelProps) {
   const settled = result?.ref === selected ? result : null;
   const current = settled?.loaded ?? null;
   const symbolLine = symbol && symbol.path === selected?.path ? symbol.range.startLine : null;
+  const loadedFile = current?.diff?.file ?? null;
+  const diffShown =
+    !!loadedFile &&
+    !loadedFile.binary &&
+    !loadedFile.submodule &&
+    loadedFile.hunks.length > 0 &&
+    (loadedFile.additions + loadedFile.deletions <= LARGE_DIFF_LINES || forcedLarge === selected);
+  const inline = props.fullScope && diffShown;
+  const notInlineReason = !props.fullScope
+    ? 'line comments need all commits selected'
+    : diffShown
+      ? null
+      : 'the diff is not shown';
+
+  // Draft bodies change on every keystroke; the layout only depends on which drafts exist.
+  const draftKeys = [...ui.draftMap.keys()].join('\n');
+  const threads = useMemo<FileThreads | null>(
+    () =>
+      selected
+        ? fileThreads(ui.comments?.threads ?? [], ui.draftMap.values(), selected.path, inline)
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see draftKeys
+    [ui.comments?.threads, draftKeys, selected, inline],
+  );
+
+  const startComment = (range: LineRange | null) => {
+    if (!selected) return;
+    if (ui.blocker) {
+      ui.notify(ui.blocker);
+      return;
+    }
+    ui.drafts.open(
+      commentTarget(
+        {
+          path: selected.path,
+          changeSetId: selected.changeSetId,
+          oldPath: inDiff ? (loadedFile?.oldPath ?? null) : null,
+          newPath: inDiff ? (loadedFile?.newPath ?? null) : selected.path,
+          prFile: inline ? loadedFile : null,
+          inPullRequest: inDiff,
+        },
+        range,
+      ),
+    );
+  };
+  const symbolRange: LineRange | null =
+    !inDiff && symbol && symbol.path === selected?.path
+      ? {
+          start: { side: 'RIGHT', line: symbol.range.startLine },
+          end: { side: 'RIGHT', line: symbol.range.endLine },
+        }
+      : null;
+  useAction('comment.add', () => startComment(lines.current() ?? symbolRange), !!selected);
+  const addAtLine = (line: LinePick) => {
+    const cursor = lines.cursor;
+    const atEnd = (pick: LinePick | undefined) =>
+      pick?.side === line.side && pick.line === line.line;
+    startComment(
+      cursor && (atEnd(cursor.start) || atEnd(cursor.end)) ? cursor : { start: line, end: line },
+    );
+  };
 
   // The diff renders asynchronously (lazy chunk, highlighting), so wait for the line to appear.
   useEffect(() => {
@@ -176,9 +247,17 @@ export function DetailPanel(props: DetailPanelProps) {
         </div>
       )}
       {relations && <RelationList relations={relations} onNavigate={onNavigate} />}
-      <div className="detail-panel__body" ref={bodyRef}>
+      <div className="detail-panel__body" ref={bodyRef} onMouseDown={lines.onMouseDown}>
         {error && <div className="notice notice--error">{error}</div>}
         {!error && !current && <div className="notice">Loading…</div>}
+        {current && threads && (
+          <FileComments
+            threads={threads}
+            notInlineReason={notInlineReason}
+            canCommentOnFile={inDiff}
+            onCommentOnFile={() => startComment(null)}
+          />
+        )}
         {current && !current.diff && (
           <ContextBody
             blob={current.newBlob}
@@ -192,6 +271,9 @@ export function DetailPanel(props: DetailPanelProps) {
             file={file}
             forceLarge={forcedLarge === selected}
             onForce={() => setForcedLarge(selected)}
+            lineItems={inline ? (threads?.inline ?? null) : null}
+            canAddComment={!ui.blocker && !!ui.comments}
+            onAddComment={addAtLine}
           />
         )}
       </div>
@@ -221,6 +303,16 @@ function describeContentlessChange(file: FileDiff): string {
   }
 }
 
+interface DiffBodyProps extends DetailPanelProps {
+  current: Loaded;
+  file: FileDiff;
+  forceLarge: boolean;
+  onForce(): void;
+  lineItems: FileThreads['inline'] | null;
+  canAddComment: boolean;
+  onAddComment(line: LinePick): void;
+}
+
 function DiffBody({
   current,
   file,
@@ -229,7 +321,10 @@ function DiffBody({
   theme,
   forceLarge,
   onForce,
-}: DetailPanelProps & { current: Loaded; file: FileDiff; forceLarge: boolean; onForce(): void }) {
+  lineItems,
+  canAddComment,
+  onAddComment,
+}: DiffBodyProps) {
   if (file.binary) return <div className="notice">Binary file changed.</div>;
   if (file.submodule)
     return (
@@ -258,6 +353,9 @@ function DiffBody({
         mode={mode}
         wrap={wrap}
         theme={theme}
+        lineItems={lineItems}
+        canAddComment={canAddComment}
+        onAddComment={onAddComment}
       />
     </Suspense>
   );

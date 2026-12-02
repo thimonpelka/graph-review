@@ -4,8 +4,9 @@ Review git changes as a call graph in a local browser UI. The CLI starts a serve
 `127.0.0.1`, resolves the comparison (PR, branch range or any commit selection) and opens
 the browser. It never touches the working tree, the index or refs.
 
-Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M3** (review state: per-file
-Viewed with GitHub sync, changed-since-viewed, counter, next unreviewed) on top of M2 (call graph:
+Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M4** (comments: pending-review
+drafts, line / range / file comments, threads with reply and resolve, finish review) on top of M3
+(review state: per-file Viewed with GitHub sync, changed-since-viewed, counter, next unreviewed), M2 (call graph:
 tree-sitter analyzers for C# and TypeScript/TSX, Swagger bridge, cached symbol index, graph canvas)
 and M1 (git layer with all comparison modes, config, server, CLI, diff panel, keybindings).
 
@@ -38,7 +39,8 @@ npm link
 Options: `--repo` (default: cwd), `--pr`, `--base`/`--head` (three-dot; add `--two-dot`
 for a direct diff), `--commits`, `--config <file>` (use a local config instead of
 `.review-tool.yml` at the base revision), `--remote` (default `origin`, used to fetch missing PR
-refs), `--no-github-sync` (PR mode: keep viewed state local), `--port` (default: random free port), `--no-open`, `--verbose`. Press `?` in the UI for
+refs), `--no-github-sync` (PR mode: keep viewed state local), `--read-only-github` (PR mode: read
+threads, never write anything to GitHub; viewed state stays local), `--port` (default: random free port), `--no-open`, `--verbose`. Press `?` in the UI for
 all keybindings.
 
 ### Call graph
@@ -84,6 +86,27 @@ an aid; only the file tick counts.
 - **Storage**: `~/.review-tool/state.sqlite`, per repository and review scope (PR number, or the
   comparison as written, e.g. `main...feature`, so ticks survive new pushes).
 
+### Comments (PR mode)
+
+- **Drafts**: new comments go into your GitHub _pending review_ (visible only to you on
+  github.com until submitted). It is created on the first comment, anchored to the PR head the
+  session reviews; an existing pending review of yours is reused (GitHub allows one per PR).
+- **Where**: click a line (shift-click or select text for a range) and press `c`, or use the `+`
+  next to a diff line. Lines inside the PR diff take review comments on either side (LEFT = base,
+  RIGHT = head); a range must stay within one hunk. Without a selected line, `c` comments on the
+  whole file. Lines outside the diff (expanded context, unchanged files from the graph, commit
+  subsets) get a **top-level PR comment with a permalink** to the code at that commit; it is
+  published immediately and asks for confirmation first.
+- **Threads** are fetched on open, with `r`, and every 60 s, and shown inline at their line
+  (all commits selected) or listed above the diff; outdated threads have their own section.
+  Reply (added to the pending review), resolve / unresolve, edit or delete your drafts. Cards
+  and file rows show open threads and your draft count.
+- **Finish review** (`f` or the top-bar button): summary (Markdown with GitHub-rendered
+  preview), Comment / Approve / Request changes; works without inline comments too. GitHub's
+  errors (e.g. approving your own PR) are shown as is.
+- Text being typed is kept in `localStorage` per PR until it is sent, so a reload does not lose
+  it. `Ctrl+Enter` saves, `Esc` leaves the editor.
+
 ### Comparison modes
 
 | Mode                        | How it is computed                                                                                                                                                                               |
@@ -114,7 +137,7 @@ npm workspaces, ESM, strict TypeScript with project references.
 | `@review-tool/analyzers` | tree-sitter host (`web-tree-sitter`, worker threads), C# and TypeScript/TSX plugins, Swagger bridge, and the project indexer with blob-keyed caching.                                                                                                                              |
 | `@review-tool/git`       | git CLI wrapper (no shell, arg arrays), long-lived `cat-file --batch` reader, unified-diff parser, diff hashes, commit listing, all comparison modes.                                                                                                                              |
 | `@review-tool/config`    | `.review-tool.yml` zod schema and defaults, loading from the base revision, glob matching, generated/test classification.                                                                                                                                                          |
-| `@review-tool/github`    | GitHub access: PR metadata via `gh`, GraphQL client (token from `gh auth token`), viewed-state client behind the `ViewedStateClient` interface; reviews in M4.                                                                                                                     |
+| `@review-tool/github`    | GitHub access: PR metadata via `gh`, GraphQL client (token from `gh auth token`), viewed-state client behind `ViewedStateClient`, threads / pending review / submit behind `ReviewCommentsClient` (plus a read-only wrapper).                                                      |
 | `@review-tool/server`    | Fastify app: session = repo + comparison, REST endpoints, WebSocket push, static UI.                                                                                                                                                                                               |
 | `@review-tool/web`       | React + Vite UI: top bar with commit picker, call-graph canvas (React Flow, ELK layout in a worker) or file list, diff panel with calls / called-by, keymap registry with hint bar and help.                                                                                       |
 | `@review-tool/cli`       | `review-tool` binary.                                                                                                                                                                                                                                                              |

@@ -37,6 +37,7 @@ async function main(): Promise<number | null> {
     remote: options.remote,
     logger: options.verbose,
     githubSync: options.githubSync,
+    readOnlyGitHub: options.readOnlyGitHub,
     ...(options.configFile ? { configFile: options.configFile } : {}),
   });
   const { scope, comparison } = server.session.info();

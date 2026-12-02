@@ -116,6 +116,8 @@ describe('keymap registry', () => {
     expect(registry.resolve('j', 'diff')?.id).toBe('hunk.next');
     expect(registry.resolve('j', 'picker')).toBeUndefined();
     expect(registry.resolve('?', 'help')?.id).toBe('help.close');
+    expect(registry.resolve('Escape', 'finish')?.id).toBe('finish.close');
+    expect(registry.resolve('c', 'editor')).toBeUndefined();
   });
 
   it('dispatches to bound handlers and treats planned actions as inert', () => {
@@ -128,11 +130,19 @@ describe('keymap registry', () => {
     expect(registry.dispatch('j', 'diff')).toBe(true);
     expect(handler).toHaveBeenCalledOnce();
 
-    const planned = vi.fn();
-    registry.bind('comment.add', planned);
+    const commented = vi.fn();
+    registry.bind('comment.add', commented);
     expect(registry.dispatch('c', 'overview')).toBe(true);
-    expect(planned).not.toHaveBeenCalled();
+    expect(commented).toHaveBeenCalledOnce();
     expect(registry.dispatch('x', 'overview')).toBe(false);
+
+    const withPlanned = new KeymapRegistry([
+      { id: 'later', keys: ['x'], label: 'later', description: '', plannedFor: 'M9' },
+    ]);
+    const planned = vi.fn();
+    withPlanned.bind('later', planned);
+    expect(withPlanned.dispatch('x', 'overview')).toBe(true);
+    expect(planned).not.toHaveBeenCalled();
   });
 
   it('exposes every spec keybinding in the hints', () => {
@@ -140,7 +150,7 @@ describe('keymap registry', () => {
     const keys = (['overview', 'diff'] as const).flatMap((context) =>
       registry.hints(context).flatMap((h) => h.action.keys),
     );
-    for (const k of ['j', 'k', 'n', 'v', 'c', 'ArrowLeft', 'ArrowRight', '?'])
+    for (const k of ['j', 'k', 'n', 'v', 'c', 'f', 'ArrowLeft', 'ArrowRight', '?'])
       expect(keys).toContain(k);
   });
 });

@@ -58,14 +58,21 @@ export const ACTIONS = [
     id: 'review.refresh',
     keys: ['r'],
     label: 'refresh',
-    description: "Refetch GitHub's viewed state (PR mode)",
+    description: "Refetch GitHub's viewed state and the review threads (PR mode)",
   },
   {
     id: 'comment.add',
     keys: ['c'],
     label: 'comment',
-    description: 'Comment on the current line or file',
-    plannedFor: 'M4',
+    description:
+      'Comment on the selected lines (click a line, shift-click or select text for a range), or on the whole file when no line is selected. Lines outside the PR diff get a PR comment with a permalink',
+    hint: true,
+  },
+  {
+    id: 'review.finish',
+    keys: ['f'],
+    label: 'finish review',
+    description: 'Submit your review: comment, approve or request changes (PR mode)',
     hint: true,
   },
   {
@@ -194,6 +201,34 @@ export const ACTIONS = [
     label: 'close',
     description: 'Close the picker without changes',
     contexts: ['picker'],
+    hint: true,
+  },
+
+  // Comment editor (handled by the editor itself; listed for the hint bar and help)
+  {
+    id: 'editor.save',
+    keys: ['Ctrl+Enter'],
+    label: 'save',
+    description: 'Save the comment (or submit the review in the finish panel)',
+    contexts: ['editor'],
+    hint: true,
+  },
+  {
+    id: 'editor.leave',
+    keys: ['Escape'],
+    label: 'leave editor',
+    description: 'Leave the editor; the text is kept as a local draft',
+    contexts: ['editor'],
+    hint: true,
+  },
+
+  // Finish review panel
+  {
+    id: 'finish.close',
+    keys: ['Escape'],
+    label: 'close',
+    description: 'Close the finish-review panel (the summary is kept)',
+    contexts: ['finish'],
     hint: true,
   },
 

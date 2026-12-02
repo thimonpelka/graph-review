@@ -1,5 +1,5 @@
 /** Focus areas that determine which bindings are active and which hints are shown. */
-export type KeyContext = 'overview' | 'diff' | 'picker' | 'help';
+export type KeyContext = 'overview' | 'diff' | 'picker' | 'help' | 'finish' | 'editor';
 
 export interface ActionDefinition {
   id: string;
@@ -19,7 +19,7 @@ export interface ActionDefinition {
 export type ActionHandler = () => void;
 
 /** Contexts that capture the keyboard; global bindings are suspended while they are active. */
-const MODAL_CONTEXTS: ReadonlySet<KeyContext> = new Set(['picker', 'help']);
+const MODAL_CONTEXTS: ReadonlySet<KeyContext> = new Set(['picker', 'help', 'finish', 'editor']);
 
 interface KeyEventLike {
   key: string;

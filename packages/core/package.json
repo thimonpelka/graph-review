@@ -17,6 +17,10 @@
     "./review": {
       "types": "./dist/review/index.d.ts",
       "default": "./dist/review/index.js"
+    },
+    "./comments": {
+      "types": "./dist/comments/index.d.ts",
+      "default": "./dist/comments/index.js"
     }
   },
   "files": [

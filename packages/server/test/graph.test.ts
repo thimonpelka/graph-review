@@ -37,6 +37,7 @@ describe('graph API on the fixture repository', () => {
         indexer,
         reviewStore: Store.open(':memory:', [REVIEW_SCHEMA]),
         viewedClient: null,
+        commentsClient: null,
       },
     );
     const seen: GraphPhase[] = [];

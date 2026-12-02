@@ -30,23 +30,43 @@ export async function ghAuthToken(host: string): Promise<string> {
   return token;
 }
 
-/** Minimal GitHub GraphQL client authenticated through the GitHub CLI. */
+/** Minimal GitHub API client (GraphQL plus the odd REST call) authenticated through the GitHub CLI. */
 export class GitHubGraphQL {
   private token: Promise<string> | null = null;
-  private readonly endpoint: string;
+  private readonly apiRoot: string;
   private readonly fetchFn: FetchFn;
   private readonly readToken: () => Promise<string>;
 
   constructor(options: GraphQLClientOptions) {
-    this.endpoint =
-      options.host === 'github.com'
-        ? 'https://api.github.com/graphql'
-        : `https://${options.host}/api/graphql`;
+    this.apiRoot =
+      options.host === 'github.com' ? 'https://api.github.com' : `https://${options.host}/api`;
     this.fetchFn = options.fetch ?? ((url, init) => fetch(url, init));
     this.readToken = options.token ?? (() => ghAuthToken(options.host));
   }
 
   async request<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+    const response = await this.send(`${this.apiRoot}/graphql`, { query, variables });
+    const payload = (await response.json()) as {
+      data?: T;
+      errors?: { message: string; type?: string }[];
+    };
+    if (payload.errors?.length) {
+      throw new GitHubApiError(
+        payload.errors.map((e) => e.message).join('; '),
+        payload.errors.some((e) => e.type === 'RATE_LIMITED'),
+      );
+    }
+    if (!payload.data) throw new GitHubApiError('GitHub returned no data', true);
+    return payload.data;
+  }
+
+  /** POSTs JSON to a REST endpoint (`path` below the API root) and returns the response text. */
+  async restText(path: string, body: unknown): Promise<string> {
+    const restRoot = this.apiRoot.endsWith('/api') ? `${this.apiRoot}/v3` : this.apiRoot;
+    return (await this.send(`${restRoot}${path}`, body)).text();
+  }
+
+  private async send(url: string, body: unknown): Promise<Response> {
     this.token ??= this.readToken().catch((error: unknown) => {
       this.token = null;
       throw error;
@@ -54,14 +74,14 @@ export class GitHubGraphQL {
     const token = await this.token;
     let response: Response;
     try {
-      response = await this.fetchFn(this.endpoint, {
+      response = await this.fetchFn(url, {
         method: 'POST',
         headers: {
           authorization: `bearer ${token}`,
           'content-type': 'application/json',
           'user-agent': 'review-tool',
         },
-        body: JSON.stringify({ query, variables }),
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (error) {
@@ -75,18 +95,7 @@ export class GitHubGraphQL {
         transient,
       );
     }
-    const payload = (await response.json()) as {
-      data?: T;
-      errors?: { message: string; type?: string }[];
-    };
-    if (payload.errors?.length) {
-      throw new GitHubApiError(
-        payload.errors.map((e) => e.message).join('; '),
-        payload.errors.some((e) => e.type === 'RATE_LIMITED'),
-      );
-    }
-    if (!payload.data) throw new GitHubApiError('GitHub returned no data', true);
-    return payload.data;
+    return response;
   }
 }
 

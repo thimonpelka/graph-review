@@ -14,3 +14,12 @@ export {
   type RemoteViewedFiles,
   type ViewedStateClient,
 } from './viewed-state.js';
+export {
+  GitHubReviewCommentsClient,
+  GitHubWritesDisabledError,
+  ReadOnlyReviewCommentsClient,
+  type NewThread,
+  type RemoteReviewThreads,
+  type ReviewCommentsClient,
+  type SubmitReviewInput,
+} from './review-comments.js';

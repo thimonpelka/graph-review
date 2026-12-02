@@ -6,6 +6,8 @@ const CONTEXT_LABELS = {
   diff: 'diff',
   picker: 'commits',
   help: 'help',
+  finish: 'finish review',
+  editor: 'comment',
 } as const;
 
 /** Always-visible, context-sensitive key hints (lazygit/htop style). */

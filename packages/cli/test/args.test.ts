@@ -16,18 +16,30 @@ describe('parseCliArgs', () => {
       port: 0,
       open: true,
       githubSync: true,
+      readOnlyGitHub: false,
       remote: 'origin',
       verbose: false,
       configFile: null,
     });
     expect(
-      run('--pr', '#12', '--repo', 'C:\\r', '--port', '8080', '--no-open', '--no-github-sync'),
+      run(
+        '--pr',
+        '#12',
+        '--repo',
+        'C:\\r',
+        '--port',
+        '8080',
+        '--no-open',
+        '--no-github-sync',
+        '--read-only-github',
+      ),
     ).toMatchObject({
       repo: 'C:\\r',
       spec: { kind: 'pr', number: 12 },
       port: 8080,
       open: false,
       githubSync: false,
+      readOnlyGitHub: true,
     });
   });
 
