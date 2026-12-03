@@ -11,7 +11,7 @@ import {
 } from '@graph-review/core';
 import { GitRepository } from '@graph-review/git';
 import { createApp, LocalGraphService, ReviewSession } from '@graph-review/server';
-import { REVIEW_SCHEMA, Store } from '@graph-review/store';
+import { REVIEW_SCHEMA, Store, UI_STATE_SCHEMA } from '@graph-review/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createGraphFixture, type GraphFixture } from '../../../test-utils/graph-fixture.js';
 
@@ -47,7 +47,7 @@ describe('graph API on the fixture repository', () => {
         remote: 'origin',
         maxBlobBytes: 1 << 20,
         graphs,
-        reviewStore: Store.open(':memory:', [REVIEW_SCHEMA]),
+        reviewStore: Store.open(':memory:', [REVIEW_SCHEMA, UI_STATE_SCHEMA]),
         viewedClient: null,
         commentsClient: null,
       },

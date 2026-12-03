@@ -346,6 +346,60 @@ export interface MarkdownPreviewResponse {
   html: string;
 }
 
+/** What a comment being typed will become once it is sent. */
+export type DraftTarget =
+  /** A new thread in the pending review: a line, a range, or the whole file (null anchor). */
+  | { kind: 'thread'; path: string; anchor: LineAnchor | null }
+  | { kind: 'reply'; path: string; threadId: string }
+  | { kind: 'edit'; path: string; commentId: string }
+  /** A top-level PR comment linking code outside the diff; posted at once. */
+  | { kind: 'permalink'; reference: CodeReference }
+  /** The summary of the review in the finish panel. */
+  | { kind: 'summary' };
+
+/** A comment being typed, kept on the server per repository and review scope until sent. */
+export interface CommentDraft {
+  /** Derived from the target; one draft per target. */
+  key: string;
+  target: DraftTarget;
+  body: string;
+  /** Milliseconds since the epoch; the later of two writes of a draft wins. */
+  updatedAt: number;
+}
+
+export interface DraftListResponse {
+  /** The review scope the drafts belong to (changes when another scope is selected). */
+  scope: string;
+  drafts: CommentDraft[];
+}
+
+export interface PutDraftRequest {
+  draft: CommentDraft;
+  /** Id of the writing window; the change event carries it so the writer can skip its echo. */
+  origin: string;
+}
+
+export interface DeleteDraftQuery {
+  key: string;
+  origin: string;
+}
+
+/** UI preferences (theme, diff mode, ...): global per user; values are any JSON. */
+export interface PreferencesResponse {
+  values: Record<string, unknown>;
+}
+
+export interface PutPreferenceRequest {
+  key: string;
+  value: unknown;
+  origin: string;
+}
+
+/** Answer of writes whose effect the writer already knows. */
+export interface OkResponse {
+  ok: true;
+}
+
 export interface ApiError {
   error: string;
   message: string;
@@ -436,6 +490,13 @@ export interface ApiEndpoints {
     body: MarkdownPreviewRequest;
     response: MarkdownPreviewResponse;
   };
+  /** Comment drafts of the session's review scope. */
+  'GET /api/drafts': { query: undefined; body: undefined; response: DraftListResponse };
+  /** Stores a draft of the session's scope unless a later write of it is stored already. */
+  'PUT /api/drafts': { query: undefined; body: PutDraftRequest; response: OkResponse };
+  'DELETE /api/drafts': { query: DeleteDraftQuery; body: undefined; response: OkResponse };
+  'GET /api/preferences': { query: undefined; body: undefined; response: PreferencesResponse };
+  'PUT /api/preferences': { query: undefined; body: PutPreferenceRequest; response: OkResponse };
 }
 
 export type ApiRoute = keyof ApiEndpoints;
@@ -451,4 +512,14 @@ export type ServerEvent =
   /** A GitHub write failed for good; the file's state was rolled back. */
   | { type: 'review-sync-failed'; path: string; viewed: boolean; message: string }
   | { type: 'comments-changed'; comments: CommentsStateResponse }
+  /** A draft of `scope` was written (`draft`) or removed (null) by window `origin`. */
+  | {
+      type: 'draft-changed';
+      scope: string;
+      key: string;
+      draft: CommentDraft | null;
+      origin: string;
+    }
+  /** A UI preference was set by window `origin`. */
+  | { type: 'preference-changed'; key: string; value: unknown; origin: string }
   | { type: 'error'; message: string };

@@ -5,6 +5,8 @@ type Endpoint<R extends ApiRoute> = ApiEndpoints[R];
 export interface RequestArgs<R extends ApiRoute> {
   query?: Endpoint<R>['query'];
   body?: Endpoint<R>['body'];
+  /** Lets the request finish after the window closed (small bodies only, see `fetch`). */
+  keepalive?: boolean;
 }
 
 export class ApiRequestError extends Error {
@@ -29,6 +31,7 @@ export async function api<R extends ApiRoute>(
     method,
     headers: args.body ? { 'content-type': 'application/json' } : {},
     body: args.body ? JSON.stringify(args.body) : null,
+    keepalive: args.keepalive ?? false,
   });
   const payload: unknown = await response.json();
   if (!response.ok) {

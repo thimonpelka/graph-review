@@ -14,7 +14,7 @@ import {
 } from '@graph-review/analyzers';
 import { GitRepository } from '@graph-review/git';
 import { createApp, LocalGraphService, ReviewSession } from '@graph-review/server';
-import { REVIEW_SCHEMA, Store } from '@graph-review/store';
+import { REVIEW_SCHEMA, Store, UI_STATE_SCHEMA } from '@graph-review/store';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FixtureRepo } from '../../../test-utils/fixture-repo.js';
@@ -70,7 +70,7 @@ describe('HTTP API', () => {
           new ProjectIndexer(createDefaultAnalyzers(createAnalysisHost({ threads: 0 })), null),
           null,
         ),
-        reviewStore: Store.open(':memory:', [REVIEW_SCHEMA]),
+        reviewStore: Store.open(':memory:', [REVIEW_SCHEMA, UI_STATE_SCHEMA]),
         viewedClient: null,
         commentsClient: null,
       },

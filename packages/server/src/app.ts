@@ -15,10 +15,13 @@ import {
   blobQuerySchema,
   commitListQuerySchema,
   deleteCommentSchema,
+  deleteDraftQuerySchema,
   fileDiffQuerySchema,
   graphQuerySchema,
   markdownPreviewSchema,
   pullRequestCommentSchema,
+  putDraftSchema,
+  putPreferenceSchema,
   resolveThreadSchema,
   selectComparisonSchema,
   setSymbolCheckedSchema,
@@ -185,6 +188,27 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       html: await session.renderMarkdown(markdownPreviewSchema.parse(request.body).text),
     }),
   );
+
+  app.get('/api/drafts', async (): Promise<Response<'GET /api/drafts'>> => session.drafts());
+
+  app.put('/api/drafts', async (request): Promise<Response<'PUT /api/drafts'>> => {
+    session.putDraft(putDraftSchema.parse(request.body));
+    return { ok: true };
+  });
+
+  app.delete('/api/drafts', async (request): Promise<Response<'DELETE /api/drafts'>> => {
+    session.deleteDraft(deleteDraftQuerySchema.parse(request.query));
+    return { ok: true };
+  });
+
+  app.get('/api/preferences', async (): Promise<Response<'GET /api/preferences'>> =>
+    session.preferences(),
+  );
+
+  app.put('/api/preferences', async (request): Promise<Response<'PUT /api/preferences'>> => {
+    session.setPreference(putPreferenceSchema.parse(request.body));
+    return { ok: true };
+  });
 
   await registerUi(app, options.webRoot);
   return app;
