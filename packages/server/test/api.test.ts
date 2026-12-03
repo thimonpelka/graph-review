@@ -37,7 +37,12 @@ describe('HTTP API', () => {
   beforeAll(async () => {
     fixture = FixtureRepo.create();
     fixture
-      .write('.graph-review.yml', 'tests: ["**/*.check.ts"]\n')
+      .write(
+        '.graph-review.yml',
+        'tests: ["**/*.check.ts"]\nlayers:\n' +
+          '  - { name: core, match: "src/a*.ts", color: "#4c8bf5" }\n' +
+          '  - { name: rest, match: "src/**" }\n',
+      )
       .write('src/a.ts', 'export const a = 1;\n')
       .write('src/b.ts', 'export const b = 1;\n');
     sha.base = fixture.commit('base');
@@ -91,6 +96,10 @@ describe('HTTP API', () => {
     expect(session.config).toEqual({
       source: `${session.scope.baseSha}:.graph-review.yml`,
       error: null,
+      layers: [
+        { name: 'core', color: '#4c8bf5' },
+        { name: 'rest', color: null },
+      ],
     });
   });
 
@@ -104,6 +113,12 @@ describe('HTTP API', () => {
       'src/b.ts': 'source',
     });
     expect(files[0]).not.toHaveProperty('hunks');
+    expect(Object.fromEntries(files.map((f) => [f.path, f.layer]))).toEqual({
+      'generated/client.ts': undefined,
+      'src/a.check.ts': 'core',
+      'src/a.ts': 'core',
+      'src/b.ts': 'rest',
+    });
   });
 
   it('hides merges that bring the base in unless asked', async () => {

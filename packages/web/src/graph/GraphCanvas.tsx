@@ -7,12 +7,15 @@ import {
   ReactFlow,
   useNodesState,
   useReactFlow,
+  ViewportPortal,
   type Edge,
   type Node,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAction } from '../keymap/KeymapProvider.js';
+import { layerStyle, useLayers, type LayerHighlight } from '../lib/layers.js';
+import { layerBands, type LayerBand } from './bands.js';
 import { layoutGraph, type Layout } from './layout.js';
 import {
   cardOf,
@@ -254,6 +257,19 @@ export function GraphCanvas(props: GraphCanvasProps) {
     return () => cancelAnimationFrame(frame);
   }, [laid, fitKey, nodes.length, flow]);
 
+  const layers = useLayers();
+  const bands = useMemo(
+    () =>
+      laid && layers.enabled
+        ? layerBands(
+            laid.view,
+            laid.layout,
+            layers.layers.map((l) => l.name),
+          )
+        : [],
+    [laid, layers],
+  );
+
   const order = useMemo(() => (laid ? visualOrder(laid) : []), [laid]);
   useEffect(() => {
     onOrder(order.filter((id) => model.files.get(id)?.changed));
@@ -316,6 +332,11 @@ export function GraphCanvas(props: GraphCanvasProps) {
             }}
             onEdgeMouseLeave={() => highlight(null)}
           >
+            {bands.length > 0 && (
+              <ViewportPortal>
+                <LayerBands bands={bands} layers={layers} />
+              </ViewportPortal>
+            )}
             <Background gap={24} size={1} />
             <Controls showInteractive={false} />
             <MiniMap pannable zoomable nodeClassName={minimapClass} />
@@ -323,6 +344,31 @@ export function GraphCanvas(props: GraphCanvasProps) {
         </div>
       </GraphReviewContext.Provider>
     </GraphActionsContext.Provider>
+  );
+}
+
+/**
+ * Layer bands in flow coordinates, drawn in the viewport (so they pan and zoom with it) below
+ * edges and cards: a handful of plain divs regardless of the number of cards.
+ */
+function LayerBands({ bands, layers }: { bands: LayerBand[]; layers: LayerHighlight }) {
+  return (
+    <div className="layer-bands" aria-hidden="true">
+      {bands.map((band) => (
+        <div
+          key={band.layer}
+          className="layer-band"
+          style={{
+            ...layerStyle(layers.colorOf(band.layer)),
+            transform: `translate(${band.x}px, ${band.y}px)`,
+            width: band.width,
+            height: band.height,
+          }}
+        >
+          <span className="layer-band__label">{band.layer}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 

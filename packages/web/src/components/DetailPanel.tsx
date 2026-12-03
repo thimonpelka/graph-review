@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { api } from '../api/client.js';
 import { useAction } from '../keymap/KeymapProvider.js';
 import { commentTarget, fileThreads, type FileThreads, type LineRange } from '../lib/comments.js';
+import { layerStyle, useLayers } from '../lib/layers.js';
 import type { ChangeSetGroups, FileRef } from '../lib/file-groups.js';
 import { useLineSelection } from '../lib/line-selection.js';
 import { scrollToLine } from '../lib/scroll-to-line.js';
@@ -94,6 +95,11 @@ export function DetailPanel(props: DetailPanelProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const ui = useCommentsUi();
   const lines = useLineSelection(bodyRef, `${selected?.changeSetId}\0${selected?.path}`);
+  const layers = useLayers();
+  const layer = selected
+    ? changeSet?.groups.flatMap((g) => g.files).find((f) => f.path === selected.path)?.layer
+    : undefined;
+  const layerColor = layers.colorOf(layer);
 
   useEffect(() => {
     if (!selected || !changeSet) return undefined;
@@ -204,6 +210,14 @@ export function DetailPanel(props: DetailPanelProps) {
           <span className={`chip chip--${current.diff.category}`}>{current.diff.category}</span>
         )}
         {current && !current.diff && <span className="chip">unchanged context</span>}
+        {layer && (
+          <span
+            className={`chip chip--layer${layerColor ? ' is-colored' : ''}`}
+            style={layerStyle(layerColor)}
+          >
+            {layer}
+          </span>
+        )}
         <span className="spacer" />
         {review?.status === 'changed-since-viewed' && <ChangedBadge />}
         {review && (

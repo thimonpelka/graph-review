@@ -27,6 +27,7 @@ import { useAction, KeymapProvider } from './keymap/KeymapProvider.js';
 import type { KeyContext } from './keymap/registry.js';
 import { draftCommentCount, writeBlocker } from './lib/comments.js';
 import { flattenGroups, groupFiles, sameFile, stepFile, type FileRef } from './lib/file-groups.js';
+import { LayersContext, useLayerHighlight, type LayerHighlight } from './lib/layers.js';
 import { needsReview, nextUnreviewed, reviewCounter, reviewOf } from './lib/review.js';
 import { usePersistentState } from './lib/usePersistentState.js';
 import {
@@ -125,6 +126,7 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+  const layers = useLayerHighlight(session?.config.layers);
 
   const changeSets = useMemo(() => (files ? groupFiles(files) : []), [files]);
   const order = useMemo(() => flattenGroups(changeSets), [changeSets]);
@@ -330,7 +332,7 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
     comments?.remoteHeadSha && comments.headSha && comments.remoteHeadSha !== comments.headSha;
 
   return (
-    <CommentsContext.Provider value={commentsUi}>
+    <Providers comments={commentsUi} layers={layers}>
       <div className="app">
         <TopBar
           session={session}
@@ -539,6 +541,22 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
           </div>
         )}
       </div>
+    </Providers>
+  );
+}
+
+function Providers({
+  comments,
+  layers,
+  children,
+}: {
+  comments: CommentsUi;
+  layers: LayerHighlight;
+  children: ReactNode;
+}) {
+  return (
+    <CommentsContext.Provider value={comments}>
+      <LayersContext.Provider value={layers}>{children}</LayersContext.Provider>
     </CommentsContext.Provider>
   );
 }

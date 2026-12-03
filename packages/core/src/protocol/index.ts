@@ -61,10 +61,19 @@ export interface ComparisonInfo {
   conflict: ConflictInfo | null;
 }
 
+/** A configured layer; the UI colors it from a palette by position unless `color` is set. */
+export interface LayerInfo {
+  name: string;
+  /** CSS color from the config; null uses the palette. */
+  color: string | null;
+}
+
 export interface ConfigInfo {
   /** Where the config came from: a `<rev>:<path>` description, or null for built-in defaults. */
   source: string | null;
   error: string | null;
+  /** The `layers` entries in config (column) order. */
+  layers: LayerInfo[];
 }
 
 export interface SessionInfo {
@@ -116,6 +125,8 @@ export interface LastReviewResponse {
 
 export interface FileEntry extends FileDiffSummary {
   category: FileCategory;
+  /** Name of the first matching `layers` entry; absent when none matches. */
+  layer?: string;
 }
 
 export interface ChangeSetFiles {

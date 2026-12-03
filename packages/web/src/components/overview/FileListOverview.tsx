@@ -2,6 +2,7 @@ import type { FileCommentCounts } from '@graph-review/core/comments';
 import type { FileEntry, FileReview } from '@graph-review/core/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { sameFile } from '../../lib/file-groups.js';
+import { layerStyle, useLayers } from '../../lib/layers.js';
 import { reviewOf } from '../../lib/review.js';
 import { CommentBadge } from '../comments/CommentBadge.js';
 import { StatusBadge } from '../StatusBadge.js';
@@ -109,6 +110,7 @@ function FileRow({
   const slash = file.path.lastIndexOf('/');
   const name = file.path.slice(slash + 1);
   const dir = slash >= 0 ? file.path.slice(0, slash) : '';
+  const layerColor = useLayers().colorOf(file.layer);
   return (
     <div
       role="treeitem"
@@ -121,7 +123,12 @@ function FileRow({
     >
       <ViewedBox review={review} onChange={onViewed} />
       <StatusBadge status={file.status} />
-      <span className="file-row__name">{name}</span>
+      <span className="file-row__name">
+        {layerColor && (
+          <span className="layer-dot" style={layerStyle(layerColor)} title={file.layer} />
+        )}
+        {name}
+      </span>
       <span className="file-row__dir">{dir}</span>
       <span className="file-row__badges">
         {review?.status === 'changed-since-viewed' && <ChangedBadge />}
