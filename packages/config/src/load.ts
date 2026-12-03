@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { GitRepository } from '@graph-review/git';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
@@ -19,6 +20,11 @@ export interface LoadedConfig {
   source: string | null;
   /** Parse/validation problem; defaults are used when set. */
   error: string | null;
+  /**
+   * True when the base revision has no `.graph-review.yml` and the uncommitted file in the
+   * working tree is used instead; `source` is then its path.
+   */
+  fallback: boolean;
 }
 
 /** Parses and validates `.graph-review.yml` content. An empty document yields the defaults. */
@@ -43,21 +49,44 @@ export async function loadConfigAtRevision(
   rev: string,
 ): Promise<LoadedConfig> {
   const text = await repo.readText(rev, CONFIG_FILE);
-  if (text === null) return { config: DEFAULT_CONFIG, source: null, error: null };
-  const source = `${rev}:${CONFIG_FILE}`;
-  try {
-    return { config: parseConfig(text), source, error: null };
-  } catch (error) {
-    return { config: DEFAULT_CONFIG, source, error: (error as Error).message };
-  }
+  if (text === null) return { config: DEFAULT_CONFIG, source: null, error: null, fallback: false };
+  return parsed(text, `${rev}:${CONFIG_FILE}`, false);
+}
+
+/**
+ * Loads the config of a comparison: `.graph-review.yml` at the base revision or, when the base
+ * has none, the file in the working tree (e.g. one not committed yet). The fallback is flagged
+ * so callers can say that the rules do not come from the repository history.
+ */
+export async function loadComparisonConfig(
+  repo: GitRepository,
+  baseRev: string,
+): Promise<LoadedConfig> {
+  const atBase = await loadConfigAtRevision(repo, baseRev);
+  if (atBase.source !== null) return atBase;
+  const path = join(repo.root, CONFIG_FILE);
+  const text = await readOptional(path);
+  return text === null ? atBase : parsed(text, path, true);
 }
 
 /** Loads a local config file (e.g. `--config`), overriding the one in the repository. */
 export async function loadConfigFile(path: string): Promise<LoadedConfig> {
-  const text = await readFile(path, 'utf8');
+  return parsed(await readFile(path, 'utf8'), path, false);
+}
+
+function parsed(text: string, source: string, fallback: boolean): LoadedConfig {
   try {
-    return { config: parseConfig(text), source: path, error: null };
+    return { config: parseConfig(text), source, error: null, fallback };
   } catch (error) {
-    return { config: DEFAULT_CONFIG, source: path, error: (error as Error).message };
+    return { config: DEFAULT_CONFIG, source, error: (error as Error).message, fallback };
+  }
+}
+
+async function readOptional(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
   }
 }

@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -6,6 +6,7 @@ import {
   createMatcher,
   DEFAULT_CONFIG,
   FileClassifier,
+  loadComparisonConfig,
   loadConfigAtRevision,
   loadConfigFile,
   parseConfig,
@@ -193,6 +194,7 @@ describe('loadConfigAtRevision', () => {
       config: DEFAULT_CONFIG,
       source: null,
       error: null,
+      fallback: false,
     });
     const invalid = await loadConfigAtRevision(repo, broken);
     expect(invalid.config).toEqual(DEFAULT_CONFIG);
@@ -206,8 +208,63 @@ describe('loadConfigAtRevision', () => {
       config: { ...DEFAULT_CONFIG, contextDepth: 2 },
       source: path,
       error: null,
+      fallback: false,
     });
     writeFileSync(path, 'contextDepth: -1\n');
     expect((await loadConfigFile(path)).error).toMatch(/contextDepth/);
+  });
+});
+
+describe('loadComparisonConfig', () => {
+  let fixture: FixtureRepo;
+  let repo: GitRepository;
+  let without: string;
+  let committed: string;
+
+  beforeAll(async () => {
+    fixture = FixtureRepo.create();
+    without = fixture.write('README.md', 'x\n').commit('no config');
+    committed = fixture.write('.graph-review.yml', 'collapseThreshold: 7\n').commit('config');
+    repo = await GitRepository.open(fixture.root);
+  });
+
+  afterAll(async () => {
+    await repo.dispose();
+    fixture.cleanup();
+  });
+
+  it('prefers the config committed at the base revision', async () => {
+    fixture.write('.graph-review.yml', 'collapseThreshold: 2\n');
+    expect(await loadComparisonConfig(repo, committed)).toMatchObject({
+      source: `${committed}:.graph-review.yml`,
+      fallback: false,
+      config: { collapseThreshold: 7 },
+    });
+  });
+
+  it('falls back to the working-tree file when the base has none', async () => {
+    fixture.write('.graph-review.yml', 'collapseThreshold: 2\n');
+    expect(await loadComparisonConfig(repo, without)).toMatchObject({
+      source: join(repo.root, '.graph-review.yml'),
+      error: null,
+      fallback: true,
+      config: { collapseThreshold: 2 },
+    });
+    fixture.write('.graph-review.yml', 'collapseThreshold: nope\n');
+    expect(await loadComparisonConfig(repo, without)).toMatchObject({
+      fallback: true,
+      error: expect.stringMatching(/collapseThreshold/),
+      config: DEFAULT_CONFIG,
+    });
+  });
+
+  it('uses the defaults when neither has one', async () => {
+    rmSync(join(fixture.root, '.graph-review.yml'));
+    expect(await loadComparisonConfig(repo, without)).toEqual({
+      config: DEFAULT_CONFIG,
+      source: null,
+      error: null,
+      fallback: false,
+    });
   });
 });

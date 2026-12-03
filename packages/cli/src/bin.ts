@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CONFIG_FILE } from '@graph-review/config';
+import type { SessionInfo } from '@graph-review/core/protocol';
 import { startServer } from '@graph-review/server';
 import { HomeMigrationError, migrateLegacyHome } from '@graph-review/store';
 import open from 'open';
@@ -18,6 +20,18 @@ function webRoot(): string {
     dirname(fileURLToPath(import.meta.resolve('@graph-review/web/package.json'))),
     'dist',
   );
+}
+
+/** One startup line saying where the config came from. */
+function describeConfig({ config, scope }: SessionInfo): string {
+  const base = scope.baseSha.slice(0, 8);
+  if (config.source === null) {
+    return `config: no ${CONFIG_FILE} at base ${base} or in the working tree, using defaults`;
+  }
+  const where = config.fallback
+    ? `${config.source} (not committed at base ${base}: using the uncommitted working-tree file)`
+    : config.source;
+  return config.error ? `config: ${where} is invalid, using defaults` : `config: ${where}`;
 }
 
 /** Resolves to an exit code, or null while the server keeps running. */
@@ -71,6 +85,7 @@ async function main(): Promise<number | null> {
     `  ${comparison.mode}, ${comparison.commits.length} commits, ${files} files (${Date.now() - started} ms)`,
   );
   if (sinceReview) console.log(`  ${sinceReview.message}`);
+  console.log(`  ${describeConfig(server.session.info())}`);
   console.log(`  listening on ${server.url}  (Ctrl+C to stop)`);
 
   const shutdown = () => {

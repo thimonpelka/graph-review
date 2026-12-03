@@ -258,9 +258,11 @@ Keys never fire while typing in a text field (comment editor, finish-review summ
 
 ## Configuration: `.graph-review.yml`
 
-Read from the comparison's **base** revision (or `--config <file>`). All keys are optional; an
-invalid file falls back to the defaults with a warning banner. `graph-review init` writes a
-starting point.
+Read from the comparison's **base** revision (or `--config <file>`), so a change under review
+cannot alter its own rules. When the base has no `.graph-review.yml`, the file in the working tree
+is used instead (e.g. one not committed yet); the startup output and a banner say so. All keys are
+optional; an invalid file falls back to the defaults with a warning banner. `graph-review init`
+writes a starting point.
 
 ```yaml
 generated: ['apps/shop-web/generated/**', '**/*.module.scss.d.ts']

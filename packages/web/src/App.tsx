@@ -166,6 +166,8 @@ function Workspace({
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   const layers = useLayerHighlight(session?.config.layers);
+  /** Source of the working-tree config whose fallback notice was dismissed. */
+  const [fallbackDismissed, setFallbackDismissed] = useState<string | null>(null);
 
   const changeSets = useMemo(() => (files ? groupFiles(files) : []), [files]);
   const order = useMemo(() => flattenGroups(changeSets), [changeSets]);
@@ -468,6 +470,22 @@ function Workspace({
             .graph-review.yml is invalid, using defaults: {session.config.error}
           </div>
         )}
+        {session?.config.fallback &&
+          !session.config.error &&
+          fallbackDismissed !== session.config.source && (
+            <div className="banner banner--warning banner--dismissible" role="status">
+              .graph-review.yml is not committed at the base revision (
+              {session.scope.baseSha.slice(0, 8)}); using the uncommitted file from the working
+              tree. Commit it to make the rules part of the repository.
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => setFallbackDismissed(session.config.source)}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
         <Panes
           graph={
             showGraph && (

@@ -37,7 +37,7 @@ import type {
 import { reviewScopeKey, summarizeFileDiff } from '@graph-review/core';
 import {
   FileClassifier,
-  loadConfigAtRevision,
+  loadComparisonConfig,
   loadConfigFile,
   type LoadedConfig,
 } from '@graph-review/config';
@@ -330,6 +330,7 @@ export class ReviewSession {
       config: {
         source: this.scope.config.source,
         error: this.scope.config.error,
+        fallback: this.scope.config.fallback,
         layers: this.scope.config.config.layers.map((layer) => ({
           name: layer.name,
           color: layer.color ?? null,
@@ -483,7 +484,7 @@ export class ReviewSession {
         : await readCommits(this.repo, comparison.commits);
     const config = this.options.configFile
       ? await loadConfigFile(this.options.configFile)
-      : await loadConfigAtRevision(this.repo, comparison.baseSha);
+      : await loadComparisonConfig(this.repo, comparison.baseSha);
     const label = pullRequest ? `#${pullRequest.number} ${pullRequest.title}` : comparison.label;
     const key = await this.scopeKey(spec, comparison);
     const review = this.createReviewTracker(key, comparison, pullRequest);

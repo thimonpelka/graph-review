@@ -96,6 +96,7 @@ describe('HTTP API', () => {
     expect(session.config).toEqual({
       source: `${session.scope.baseSha}:.graph-review.yml`,
       error: null,
+      fallback: false,
       layers: [
         { name: 'core', color: '#4c8bf5' },
         { name: 'rest', color: null },

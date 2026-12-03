@@ -72,6 +72,8 @@ export interface ConfigInfo {
   /** Where the config came from: a `<rev>:<path>` description, or null for built-in defaults. */
   source: string | null;
   error: string | null;
+  /** The base revision has no config, so the uncommitted working-tree file (`source`) is used. */
+  fallback: boolean;
   /** The `layers` entries in config (column) order. */
   layers: LayerInfo[];
 }
