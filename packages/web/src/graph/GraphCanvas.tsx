@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAction } from '../keymap/KeymapProvider.js';
 import { layerStyle, useLayers, type LayerHighlight } from '../lib/layers.js';
 import { layerBands, type LayerBand } from './bands.js';
+import { shouldApplyFocus } from './focus.js';
 import { layoutGraph, type Layout } from './layout.js';
 import {
   cardOf,
@@ -232,9 +233,10 @@ export function GraphCanvas(props: GraphCanvasProps) {
     if (chain && !expandedChains.has(chain)) setExpandedChains(new Set([...expandedChains, chain]));
   }
 
-  // Pan to focus requests once the target's card is laid out.
+  // Pan to focus requests once the target's card is laid out for the current view.
   useEffect(() => {
-    if (!focus || !laid || handledFocus.current === focus.seq) return;
+    if (!focus || !laid) return;
+    if (!shouldApplyFocus(focus.seq, handledFocus.current, laid.view, view)) return;
     const cardId = cardOf(model, focus.path, state);
     const card = laid.view.cards.find((c) => c.id === cardId);
     const position = card ? absolutePosition(laid.layout, card.id) : null;
@@ -245,7 +247,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
       zoom: Math.max(flow.getZoom(), 0.85),
       duration: 300,
     });
-  }, [focus, laid, model, state, flow]);
+  }, [focus, laid, view, model, state, flow]);
 
   useEffect(() => {
     if (!laid || nodes.length === 0) return;

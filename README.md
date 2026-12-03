@@ -12,10 +12,12 @@ The CLI starts a server on `127.0.0.1`, resolves the comparison (pull request, b
 any commit selection) and opens the browser. It never touches the working tree, the index or
 refs; the only write to the repository is `git fetch` of missing PR commits (objects only).
 
-Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M5** (polish: `init`,
-"since my last review", reload in place, pop-out windows, performance) on top of M1–M4 (git
-layer and all comparison modes, tree-sitter call graph for C# and TypeScript/TSX with a Swagger
-bridge, viewed state with GitHub sync, GitHub review comments).
+Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md). Current state: **M6** (navigation history
+`N`, uniform `j`/`k`/`J`/`K`, `V`, layer highlighting, drafts and preferences kept on the server;
+see [docs/PLAN-M6.md](docs/PLAN-M6.md)) on top of M5 (`init`, "since my last review", reload in
+place, pop-out windows, performance) and M1–M4 (git layer and all comparison modes, tree-sitter
+call graph for C# and TypeScript/TSX with a Swagger bridge, viewed state with GitHub sync, GitHub
+review comments).
 
 ## Requirements
 
@@ -111,12 +113,12 @@ change under review cannot alter how it is presented.
 The top bar shows the comparison (click it or press `p` for the commit picker), the review
 counter, "Next unreviewed", the GitHub sync state, "Finish review" (PR mode) and the theme
 toggle. Left: the call graph (or the plain file list, `g`). Right: the diff of the selected file
-with its callers / callees. The bottom bar always shows the keys that work right now.
+(unified by default, `s` switches to split) with its callers / callees. The bottom bar always shows the keys that work right now.
 
 ### Call graph
 
 Changed files are cards, laid out left to right by call depth: entry points (pages, endpoints
-without callers) first, callees further right, configured `layers` as column bands. Edges run
+without callers) first, callees further right, configured `layers` in column order. Edges run
 from the calling symbol's row to the callee's row; solid = exact, dashed = likely / guess,
 purple = cross-language bridge (generated OpenAPI client → server endpoint). Unchanged files on
 short call paths between changed files are shown dashed; chains longer than `collapseThreshold`
@@ -139,7 +141,8 @@ minimal-API `Map*` routes including statically known `Map*Group` prefixes.
 ### Commit picker and "since my last review"
 
 Click a commit, shift-click (or `Shift+↑/↓`, `J` / `K`) for a range, ctrl-click (or `Space`) for a
-non-contiguous selection; `Enter` applies, `a` selects everything. Merge commits that bring the
+non-contiguous selection; `Enter` applies the selection. `a` (or "All commits") shows the whole
+comparison at once and closes the picker. Merge commits that bring the
 base branch in are hidden unless "Show base merges" is ticked.
 
 **Since my last review** (button or `s`, PR mode) asks GitHub for your most recent submitted
@@ -158,8 +161,9 @@ after the commit it was made on. Press `Enter` to show them. Cases:
 ### Review state
 
 Tick a file as viewed with `v`, the checkbox in the detail panel, on its card or in the file
-list. Viewed cards shrink to a dimmed title line and keep their edges; `n` jumps to the next file
-that still needs review (graph cards in call order, then the side groups).
+list. Viewed cards shrink to a dimmed title line and keep their edges (the graph is laid out
+again; a pending jump pans to the card's new position); `n` jumps to the next file that still
+needs review (graph cards in call order, then the side groups), and `V` does both in one key.
 
 - **Counter** `reviewed N / M` counts sources and tests; generated files are counted separately
   and skipped by `n`; their group offers "mark all viewed".
@@ -186,10 +190,10 @@ that still needs review (graph cards in call order, then the side groups).
   unresolve, edit or delete drafts.
 - **Finish review** (`f`): summary with GitHub-rendered preview, Comment / Approve / Request
   changes. GitHub's errors are shown as is.
-- Text being typed is kept as a draft per PR until sent: on the server (`state.sqlite`), so it
-  survives reloads, crashes and restarts on another port, and shared by all windows of the
-  session (a pop-out and the main window never overwrite each other's drafts). `Ctrl+Enter`
-  saves, `Esc` leaves.
+- Text being typed is kept as a draft per PR until sent, on the server (see
+  [Files](#files-caches-and-performance)), so it survives reloads, crashes and restarts on another
+  port, and is shared by all windows of the session (a pop-out and the main window never
+  overwrite each other's drafts). `Ctrl+Enter` saves, `Esc` leaves.
 
 ### New commits: reload in place
 
@@ -245,10 +249,10 @@ file that needs review.
 | `↓` `j` / `↑` `k`             | picker     | Move the cursor                                             |
 | `Shift+↓` `J` / `Shift+↑` `K` | picker     | Extend the range                                            |
 | `Space`                       | picker     | Toggle the commit under the cursor (non-contiguous)         |
-| `a`                           | picker     | All commits                                                 |
+| `a`                           | picker     | All commits: apply the whole comparison and close           |
 | `s`                           | picker     | Select the commits since your last review (PR mode)         |
 | `Enter` / `Esc`               | picker     | Apply / close                                               |
-| `Ctrl+Enter` / `Esc`          | editor     | Save / leave (text kept as a local draft)                   |
+| `Ctrl+Enter` / `Esc`          | editor     | Save / leave (text kept as a draft)                         |
 
 Keys never fire while typing in a text field (comment editor, finish-review summary).
 

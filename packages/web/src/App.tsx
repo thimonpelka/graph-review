@@ -548,6 +548,7 @@ function Workspace({
                   windowButton={windowButton('detail')}
                   selected={current}
                   symbol={symbol}
+                  symbolStatus={symbol && model ? (model.change(symbol.id)?.status ?? null) : null}
                   changeSet={changeSet}
                   inDiff={inDiff(current)}
                   fullScope={fullScope}

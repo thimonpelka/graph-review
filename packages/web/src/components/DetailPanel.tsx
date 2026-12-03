@@ -1,4 +1,4 @@
-import type { FileDiff, GraphSymbol } from '@graph-review/core';
+import type { FileDiff, GraphSymbol, SymbolChangeStatus } from '@graph-review/core';
 import type { LinePick } from '@graph-review/core/comments';
 import type { BlobResponse, FileDiffResponse, FileReview } from '@graph-review/core/protocol';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -8,7 +8,7 @@ import { commentTarget, fileThreads, type FileThreads, type LineRange } from '..
 import { layerStyle, useLayers } from '../lib/layers.js';
 import type { ChangeSetGroups, FileRef } from '../lib/file-groups.js';
 import { useLineSelection } from '../lib/line-selection.js';
-import { scrollToLine } from '../lib/scroll-to-line.js';
+import { scrollToLine, symbolLineSide } from '../lib/scroll-to-line.js';
 import { useCommentsUi } from './comments/CommentsContext.js';
 import { FileComments } from './comments/FileComments.js';
 import { RelationList, type Relations } from './RelationList.js';
@@ -37,6 +37,8 @@ export interface DetailPanelProps {
   selected: FileRef | null;
   /** Selected symbol inside the file; the view scrolls to it. */
   symbol: GraphSymbol | null;
+  /** Change status of `symbol`; a deleted symbol's range is a base-revision (old-side) range. */
+  symbolStatus: SymbolChangeStatus | null;
   changeSet: ChangeSetGroups | null;
   /** Whether the file is part of the change set (else it is a context file from the graph). */
   inDiff: boolean;
@@ -80,6 +82,7 @@ export function DetailPanel(props: DetailPanelProps) {
   const {
     selected,
     symbol,
+    symbolStatus,
     changeSet,
     inDiff,
     relations,
@@ -116,6 +119,8 @@ export function DetailPanel(props: DetailPanelProps) {
   const settled = result?.ref === selected ? result : null;
   const current = settled?.loaded ?? null;
   const symbolLine = symbol && symbol.path === selected?.path ? symbol.range.startLine : null;
+  // Context files show the new revision only; in a diff a deleted symbol sits on the old side.
+  const symbolSide = inDiff ? symbolLineSide(symbolStatus) : 'new';
   const loadedFile = current?.diff?.file ?? null;
   const diffShown =
     !!loadedFile &&
@@ -181,8 +186,8 @@ export function DetailPanel(props: DetailPanelProps) {
   // The diff renders asynchronously (lazy chunk, highlighting), so wait for the line to appear.
   useEffect(() => {
     if (!current || symbolLine === null || !bodyRef.current) return undefined;
-    return scrollToLine(bodyRef.current, symbolLine);
-  }, [current, symbolLine, mode]);
+    return scrollToLine(bodyRef.current, symbolLine, symbolSide);
+  }, [current, symbolLine, symbolSide, mode]);
 
   if (!selected) {
     return <div className="detail-panel detail-panel--empty">Select a file to see its diff.</div>;
