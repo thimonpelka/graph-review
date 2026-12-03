@@ -3,9 +3,22 @@ import { z } from 'zod';
 const glob = z.string().min(1);
 const globs = z.array(glob).default([]);
 
+/**
+ * A CSS color (`#4c8bf5`, `teal`, `rgb(…)`, `oklch(…)`), checked loosely: the browser ignores
+ * values it cannot parse, so this only keeps out text that could escape a style declaration.
+ */
+export const cssColorSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(/^[#a-zA-Z0-9(),.%\s/+-]+$/, 'expected a CSS color such as #4c8bf5 or teal');
+
 export const layerSchema = z.strictObject({
   name: z.string().min(1),
   match: z.union([glob, z.array(glob).min(1)]),
+  /** Overrides the palette color the layer gets from its position in `layers`. */
+  color: cssColorSchema.optional(),
 });
 
 /** Bridge entries carry plugin-specific options next to `kind` (e.g. `client` for swagger). */

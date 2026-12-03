@@ -6,6 +6,7 @@ import { createContext, memo, useContext } from 'react';
 import { CommentBadge } from '../components/comments/CommentBadge.js';
 import { StatusBadge } from '../components/StatusBadge.js';
 import { ChangedBadge, ViewedBox } from '../components/ViewedBox.js';
+import { layerStyle, useLayers } from '../lib/layers.js';
 import {
   CARD,
   HEADER_HANDLE,
@@ -89,16 +90,21 @@ export const FileCardNode = memo(function FileCardNode({
   const checked = new Set(fileReview?.checkedSymbols);
   const { name, dir } = splitPath(node.path);
   const preview = node.preview.slice(0, CARD.previewLines);
+  const layerColor = useLayers().colorOf(node.layer);
   const classes = [
     'card',
     `card--${node.group}`,
     node.changed ? 'card--changed' : 'card--context',
     node.category === 'generated' ? 'card--generated' : '',
     card.reviewed ? 'card--reviewed' : '',
+    layerColor ? 'card--layered' : '',
     selected ? 'is-selected' : '',
   ];
   return (
-    <div className={classes.join(' ')} style={{ width: card.width, height: card.height }}>
+    <div
+      className={classes.join(' ')}
+      style={{ ...layerStyle(layerColor), width: card.width, height: card.height }}
+    >
       {[null, ...card.rows.map((r) => r.symbol.id)].map((symbolId) => {
         const top = rowOffset(card, symbolId);
         return (

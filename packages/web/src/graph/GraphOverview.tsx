@@ -1,6 +1,7 @@
 import type { GraphProgress } from '@graph-review/core/protocol';
 import { ReactFlowProvider } from '@xyflow/react';
 import type { LoadedGraph } from '../api/useGraph.js';
+import { layerStyle, useLayers } from '../lib/layers.js';
 import { GraphCanvas, type GraphFocus, type GraphSelection } from './GraphCanvas.js';
 import type { GraphModel } from './model.js';
 import type { GraphReview } from './nodes.js';
@@ -22,6 +23,35 @@ export interface GraphOverviewProps {
   onOrder(cards: string[][]): void;
   onSelect(path: string, symbolId: string | null): void;
   onNavigate(path: string, symbolId: string | null): void;
+}
+
+/** "Layers" toggle (L) with the layer colors in column order; hidden without layers. */
+function LayerLegend() {
+  const layers = useLayers();
+  if (layers.layers.length === 0) return null;
+  return (
+    <div className="graph-layers" aria-label="Layers">
+      <button
+        type="button"
+        className="graph-layers__toggle"
+        aria-pressed={layers.enabled}
+        title={layers.enabled ? 'Hide layer colors (L)' : 'Color the configured layers (L)'}
+        onClick={layers.toggle}
+      >
+        Layers
+      </button>
+      {layers.enabled &&
+        layers.layers.map((layer) => (
+          <span
+            key={layer.name}
+            className="layer-chip"
+            style={layerStyle(layers.colorOf(layer.name))}
+          >
+            {layer.name}
+          </span>
+        ))}
+    </div>
+  );
 }
 
 const PHASE_LABELS: Record<GraphProgress['phase'], string> = {
@@ -57,6 +87,7 @@ export function GraphOverview(props: GraphOverviewProps) {
       <ReactFlowProvider>
         <GraphCanvas {...props} model={model} />
       </ReactFlowProvider>
+      <LayerLegend />
       <div className="graph-legend" aria-label="Legend">
         <span className="legend legend--exact">exact</span>
         <span className="legend legend--likely">likely / guess</span>

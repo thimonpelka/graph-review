@@ -53,6 +53,27 @@ describe('parseConfig', () => {
     expect(() => parseConfig('generatd: []')).toThrow(/generatd/);
     expect(() => parseConfig('a: [')).toThrow(/invalid YAML/);
   });
+
+  it('accepts an optional CSS color per layer', () => {
+    const config = parseConfig(`
+layers:
+  - { name: web, match: "web/**", color: "#4c8bf5" }
+  - { name: app, match: "app/**", color: " oklch(70% 0.1 200 / 0.9) " }
+  - { name: domain, match: "domain/**" }
+`);
+    expect(config.layers.map((l) => l.color)).toEqual([
+      '#4c8bf5',
+      'oklch(70% 0.1 200 / 0.9)',
+      undefined,
+    ]);
+    expect(() => parseConfig('layers: [{ name: a, match: "a/**", color: "" }]')).toThrow(/color/);
+    expect(() =>
+      parseConfig('layers: [{ name: a, match: "a/**", color: "red; background: url(x)" }]'),
+    ).toThrow(/color/);
+    expect(() => parseConfig('layers: [{ name: a, match: "a/**", color: "red}" }]')).toThrow(
+      /color/,
+    );
+  });
 });
 
 describe('FileClassifier', () => {

@@ -124,6 +124,12 @@ collapse into one "⋯ N files" card. Tests, unconnected generated files and fil
 connections sit in framed groups below the flow. Hover an edge or a symbol to highlight its whole
 chain; `←` / `→` (or `h` / `l`) follow callers / callees.
 
+With `layers` configured, each layer's columns are drawn as a tinted, labeled band and its cards
+get a stripe in the layer color (also when viewed and slim); the legend at the top left shows
+the colors in column order. The same color marks the file's dot in the file list and its layer
+chip in the diff header. "Layers" in the legend (or `L`) switches the coloring off and on; the
+choice is remembered, and it is on by default.
+
 The whole head revision is indexed (plus the base side of changed files), read straight from the
 object database. Resolution is name based (tree-sitter, no compiler): imports and tsconfig
 `paths`; C# usings, namespaces, receiver types of parameters / fields / locals, extension
@@ -227,6 +233,7 @@ file that needs review.
 | `p`                           | everywhere | Commit picker                                               |
 | `s` / `w`                     | everywhere | Split / unified diff (default unified); line wrapping       |
 | `t`                           | everywhere | Light / dark theme                                          |
+| `L`                           | layers set | Toggle layer highlighting (bands, stripes, dots)            |
 | `?`                           | everywhere | Help with all keys                                          |
 | `←` `h` / `→` `l`             | overview   | Follow the first caller / callee (pans the graph)           |
 | `↓` / `↑`                     | overview   | Next / previous file (like `j` / `k`)                       |
@@ -270,7 +277,7 @@ contextDepth: 6
 | `generated`          | `[]`    | Globs of generated files: greyed, outside the flow unless they connect flow files, bulk-markable, skipped by `n`.                                                                                                                                                                                         |
 | `tests`              | `[]`    | Globs of tests: grouped below the flow, linked to the file they test.                                                                                                                                                                                                                                     |
 | `entryPoints`        | `[]`    | Globs of files that start the flow (leftmost column) even when something calls them.                                                                                                                                                                                                                      |
-| `layers`             | `[]`    | `{ name, match }` (glob or list) in column order; a file takes the first matching layer.                                                                                                                                                                                                                  |
+| `layers`             | `[]`    | `{ name, match, color? }` (`match`: glob or list) in column order; a file takes the first matching layer. Layers are colored from a fixed palette (light and dark theme) in this order; `color` (any CSS color, e.g. `'#4c8bf5'` or `teal`) overrides it.                                                 |
 | `bridges`            | `[]`    | Cross-language plugins: `{ kind: swagger, client: <glob or list> }` links openapi-typescript clients (`export interface paths`) to server endpoints.                                                                                                                                                      |
 | `collapseThreshold`  | `3`     | Chains of more unchanged intermediate files collapse into one card.                                                                                                                                                                                                                                       |
 | `contextDepth`       | `6`     | Most unchanged files on a call path between two changed files for it to be shown (0–20).                                                                                                                                                                                                                  |

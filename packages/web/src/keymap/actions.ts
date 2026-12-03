@@ -287,6 +287,15 @@ export const ACTIONS = [
     contexts: ['help'],
     hint: true,
   },
+
+  // Layer highlighting (only when the config defines layers)
+  {
+    id: 'graph.toggleLayers',
+    keys: ['L'],
+    label: 'layers',
+    description:
+      'Toggle layer highlighting: column bands, card stripes and file-list dots in the layer colors',
+  },
 ] as const satisfies readonly ActionDefinition[];
 
 export type ActionId = (typeof ACTIONS)[number]['id'];

@@ -273,7 +273,14 @@ export class ReviewSession {
       repo: { root: this.repo.root, name: basename(this.repo.root) },
       scope: this.scope.info,
       comparison: this.comparisonInfo(),
-      config: { source: this.scope.config.source, error: this.scope.config.error },
+      config: {
+        source: this.scope.config.source,
+        error: this.scope.config.error,
+        layers: this.scope.config.config.layers.map((layer) => ({
+          name: layer.name,
+          color: layer.color ?? null,
+        })),
+      },
     };
   }
 
@@ -594,7 +601,8 @@ export class ReviewSession {
               const header = await this.repo.readText(cs.headRev, file.newPath);
               category = classifier.categorize(file.path, header ?? undefined);
             }
-            return { ...summarizeFileDiff(file), category };
+            const layer = classifier.layerOf(file.path);
+            return { ...summarizeFileDiff(file), category, ...(layer ? { layer } : {}) };
           }),
         ),
       })),
