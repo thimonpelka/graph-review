@@ -26,7 +26,16 @@ import type { GraphReview } from './graph/nodes.js';
 import { useAction, KeymapProvider } from './keymap/KeymapProvider.js';
 import type { KeyContext } from './keymap/registry.js';
 import { draftCommentCount, writeBlocker } from './lib/comments.js';
-import { flattenGroups, groupFiles, sameFile, stepFile, type FileRef } from './lib/file-groups.js';
+import { flattenGroups, groupFiles, sameFile, type FileRef } from './lib/file-groups.js';
+import { reviewSequence, stepInOrder, type GraphFileOrder } from './lib/file-order.js';
+import {
+  back,
+  EMPTY_HISTORY,
+  forward,
+  visit,
+  type HistoryMove,
+  type NavigationHistory,
+} from './lib/history.js';
 import { needsReview, nextUnreviewed, reviewCounter, reviewOf } from './lib/review.js';
 import { usePersistentState } from './lib/usePersistentState.js';
 import {
@@ -35,6 +44,7 @@ import {
   usePopOutWindow,
   useSharedState,
   type PaneId,
+  type PopOuts,
 } from './lib/windows.js';
 
 type Pane = 'overview' | 'diff';
@@ -52,16 +62,32 @@ const prefersDark = () => window.matchMedia('(prefers-color-scheme: dark)').matc
 const POPPED_OUT = poppedOutPane();
 const PANE_LABELS: Record<PaneId, string> = { graph: 'Overview', detail: 'Diff' };
 
+const PANE_IDS: Record<Pane, PaneId> = { overview: 'graph', diff: 'detail' };
+
+/** Whether this window shows `pane` (a pop-out shows only its own; the main window the rest). */
+function paneShown(pane: Pane, popped: ReadonlySet<PaneId>): boolean {
+  return POPPED_OUT ? POPPED_OUT === PANE_IDS[pane] : !popped.has(PANE_IDS[pane]);
+}
+
 export function App() {
-  const [pane, setPane] = useState<Pane>(POPPED_OUT === 'detail' ? 'diff' : 'overview');
+  const [focusedPane, setPane] = useState<Pane>(POPPED_OUT === 'detail' ? 'diff' : 'overview');
   const [overlay, setOverlay] = useState<Overlay>('none');
   const [editorFocused, setEditorFocused] = useState(false);
+  // Its hello runs after the workspace's (child) effects, so the shared state hooks there are
+  // subscribed when the other windows answer.
+  const popOuts = usePopOuts();
+  // Keys go to a pane this window shows: with the overview popped out, the diff has them.
+  const pane: Pane =
+    paneShown(focusedPane, popOuts.popped) || !paneShown(otherPane(focusedPane), popOuts.popped)
+      ? focusedPane
+      : otherPane(focusedPane);
   const context: KeyContext = overlay !== 'none' ? overlay : editorFocused ? 'editor' : pane;
   return (
     <KeymapProvider context={context}>
       <Workspace
         pane={pane}
         setPane={setPane}
+        popOuts={popOuts}
         overlay={overlay}
         setOverlay={setOverlay}
         setEditorFocused={setEditorFocused}
@@ -70,9 +96,15 @@ export function App() {
   );
 }
 
+function otherPane(pane: Pane): Pane {
+  return pane === 'overview' ? 'diff' : 'overview';
+}
+
 interface WorkspaceProps {
+  /** The pane that has the keys; always one this window shows (unless it shows neither). */
   pane: Pane;
   setPane(pane: Pane): void;
+  popOuts: PopOuts;
   overlay: Overlay;
   setOverlay(overlay: Overlay): void;
   setEditorFocused(focused: boolean): void;
@@ -109,16 +141,23 @@ function relationItems(
   return items;
 }
 
-function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: WorkspaceProps) {
+function Workspace({
+  pane,
+  setPane,
+  popOuts,
+  overlay,
+  setOverlay,
+  setEditorFocused,
+}: WorkspaceProps) {
   const { session, files, loading, error, select, reload } = useReviewSession();
   // Shared with pop-out windows, which register after these hooks (see usePopOutWindow).
-  const [selected, setSelected] = useSharedState<Selection | null>('selection', null);
+  const [selected, setSelectedOnly] = useSharedState<Selection | null>('selection', null);
+  const [history, setHistory] = useSharedState<NavigationHistory>('history', EMPTY_HISTORY);
   const [focus, setFocus] = useSharedState<GraphFocus | null>('focus', null);
-  const [graphOrder, setGraphOrder] = useSharedState<string[]>('graphOrder', []);
-  const popOuts = usePopOuts();
+  const [graphOrder, setGraphOrder] = useSharedState<string[][]>('graphOrder', []);
   usePopOutWindow(POPPED_OUT);
   const [overviewMode, setOverviewMode] = usePersistentState<OverviewMode>('overview', 'graph');
-  const [mode, setMode] = usePersistentState<'split' | 'unified'>('diffMode', 'split');
+  const [mode, setMode] = usePersistentState<'split' | 'unified'>('diffMode', 'unified');
   const [wrap, setWrap] = usePersistentState('diffWrap', false);
   const [theme, setTheme] = usePersistentState<Theme>('theme', prefersDark() ? 'dark' : 'light');
 
@@ -206,7 +245,7 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
         : null,
     [graphFiles, graphChangeSetId, commentCounts, setViewed, setSymbolChecked],
   );
-  const onGraphOrder = useCallback((paths: string[]) => setGraphOrder(paths), [setGraphOrder]);
+  const onGraphOrder = useCallback((cards: string[][]) => setGraphOrder(cards), [setGraphOrder]);
 
   const firstFile = useMemo<Selection | null>(
     () => (order[0] ? { ...order[0], symbolId: null } : null),
@@ -230,18 +269,34 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
     };
   }, [model, current]);
 
+  // Every change of the selected file goes through here, so it lands in the history (the
+  // file shown before, too: it may be the implicit first file). Back / forward do not record.
+  const setSelected = (next: Selection) => {
+    setHistory((previous) => visit(current ? visit(previous, current) : previous, next));
+    setSelectedOnly(next);
+  };
+  const panTo = (path: string, symbolId: string | null) =>
+    setFocus((previous) => ({ path, symbolId, seq: (previous?.seq ?? 0) + 1 }));
   const selectPath = (path: string, symbolId: string | null) => {
     if (graphChangeSetId) setSelected({ changeSetId: graphChangeSetId, path, symbolId });
   };
   const navigate = (path: string, symbolId: string | null) => {
     selectPath(path, symbolId);
-    setFocus((previous) => ({ path, symbolId, seq: (previous?.seq ?? 0) + 1 }));
+    panTo(path, symbolId);
   };
-  const stepList = (delta: number) => {
-    const next = stepFile(order, current, delta);
-    if (!next) return;
-    setSelected({ ...next, symbolId: null });
-    if (overviewMode === 'graph') navigate(next.path, null);
+  /** Selects a file and, in graph mode, pans to its card. */
+  const goTo = (ref: FileRef) => {
+    setSelected({ ...ref, symbolId: null });
+    if (overviewMode === 'graph') panTo(ref.path, null);
+  };
+  // One order for j / k in both panes: the graph's visual order in graph mode, else the list.
+  const graphFileOrder: GraphFileOrder | null =
+    overviewMode === 'graph' && graphChangeSetId
+      ? { changeSetId: graphChangeSetId, cards: graphOrder }
+      : null;
+  const stepFiles = (delta: number) => {
+    const next = stepInOrder(order, graphFileOrder, current, delta);
+    if (next) goTo(next);
   };
 
   const currentReview = inDiff(current) ? reviewOf(review, current) : null;
@@ -254,45 +309,58 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
       ),
     [changeSets],
   );
-  const goToNextUnreviewed = () => {
+  const validRef = (ref: FileRef) =>
+    inDiff(ref) || (ref.changeSetId === graphChangeSetId && !!model?.files.has(ref.path));
+  /** Moves through the history without recording a visit. */
+  const goToVisited = (move: HistoryMove | null) => {
+    if (!move) return false;
+    setHistory(move.history);
+    setSelectedOnly({ ...move.ref, symbolId: null });
+    if (overviewMode === 'graph') panTo(move.ref.path, null);
+    return true;
+  };
+  const goBack = () => void goToVisited(back(history, validRef));
+  /** `n`: forward through the history after going back, else the next file needing review. */
+  const goToNextUnreviewed = (skipCurrent = false) => {
+    if (goToVisited(forward(history, validRef))) return;
     // Graph: cards in visual (call) order first; the list order covers everything else.
-    const graphRefs =
-      overviewMode === 'graph' && graphChangeSetId
-        ? graphOrder.map((path) => ({ changeSetId: graphChangeSetId, path }))
-        : [];
-    const seen = new Set(graphRefs.map((ref) => ref.path));
-    const sequence = [
-      ...graphRefs,
-      ...order.filter((ref) => ref.changeSetId !== graphChangeSetId || !seen.has(ref.path)),
-    ];
-    const next = nextUnreviewed(sequence, current, (ref) => {
+    const next = nextUnreviewed(reviewSequence(order, graphFileOrder), current, (ref) => {
+      if (skipCurrent && sameFile(ref, current)) return false;
       const category = categories.get(`${ref.changeSetId}\0${ref.path}`);
       const status = reviewOf(review, ref)?.status;
       return !!category && !!status && needsReview({ category, status });
     });
-    if (!next) return;
-    setSelected({ ...next, symbolId: null });
-    if (overviewMode === 'graph') navigate(next.path, null);
+    if (next) goTo(next);
   };
   const toggleViewed = () => {
     if (current && currentReview) {
       setViewed(current.changeSetId, [current.path], currentReview.status !== 'viewed');
     }
   };
+  const viewedAndNext = () => {
+    if (current && currentReview && currentReview.status !== 'viewed') {
+      setViewed(current.changeSetId, [current.path], true);
+    }
+    // The review state does not report the file viewed yet, so skip it explicitly.
+    goToNextUnreviewed(true);
+  };
 
-  useAction('review.nextUnreviewed', goToNextUnreviewed, !!review);
+  useAction('review.nextUnreviewed', () => goToNextUnreviewed(), !!review);
+  useAction('review.prevVisited', goBack);
   useAction('review.toggleViewed', toggleViewed, !!currentReview);
+  useAction('review.viewedAndNext', viewedAndNext, !!review);
   useAction('review.refresh', refresh, review?.sync.mode === 'github' || commentsAvailable);
   useAction('review.finish', () => setOverlay('finish'), commentsAvailable);
-  useAction('file.next', () => stepList(1));
-  useAction('file.prev', () => stepList(-1));
-  useAction('overview.down', () => stepList(1), overviewMode === 'list');
-  useAction('overview.up', () => stepList(-1), overviewMode === 'list');
+  useAction('file.next', () => stepFiles(1));
+  useAction('file.prev', () => stepFiles(-1));
   useAction('overview.open', () => setPane('diff'));
   useAction('overview.toggleMode', () =>
     setOverviewMode(overviewMode === 'graph' ? 'list' : 'graph'),
   );
-  useAction('focus.toggle', () => setPane(pane === 'overview' ? 'diff' : 'overview'));
+  const showGraph = paneShown('overview', popOuts.popped);
+  const showDetail = paneShown('diff', popOuts.popped);
+  // Only switches between panes this window shows (nothing to switch to in a pop-out).
+  useAction('focus.toggle', () => setPane(otherPane(pane)), showGraph && showDetail);
   useAction('diff.toggleMode', () => setMode(mode === 'split' ? 'unified' : 'split'));
   useAction('diff.toggleWrap', () => setWrap(!wrap));
   useAction('picker.open', () => setOverlay('picker'), !!session);
@@ -300,8 +368,6 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
   useAction('help.toggle', () => setOverlay('help'));
   useAction('review.reload', () => void reload(), !!session);
 
-  const showGraph = POPPED_OUT ? POPPED_OUT === 'graph' : !popOuts.popped.has('graph');
-  const showDetail = POPPED_OUT ? POPPED_OUT === 'detail' : !popOuts.popped.has('detail');
   const toggleWindow = (target: PaneId) => {
     if (POPPED_OUT) window.close();
     else if (popOuts.popped.has(target)) popOuts.dock(target);
@@ -341,7 +407,7 @@ function Workspace({ pane, setPane, overlay, setOverlay, setEditorFocused }: Wor
           loading={loading}
           theme={theme}
           onOpenPicker={() => setOverlay('picker')}
-          onNextUnreviewed={goToNextUnreviewed}
+          onNextUnreviewed={() => goToNextUnreviewed()}
           onRefreshReview={refresh}
           onFinishReview={() => setOverlay('finish')}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}

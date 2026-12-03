@@ -14,7 +14,7 @@ const SECTIONS: Section[] = [
   {
     title: 'Overview (graph / files)',
     context: 'overview',
-    // Overview actions, plus global actions that use other keys there (J/K hunk)
+    // Overview actions, plus global actions with extra keys there (↓ / ↑ next / previous file)
     matches: (a) => contextOf(a) === 'overview' || (a.contextKeys?.overview?.length ?? 0) > 0,
   },
   { title: 'Commit picker', context: 'picker', matches: (a) => contextOf(a) === 'picker' },

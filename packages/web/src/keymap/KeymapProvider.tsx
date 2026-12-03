@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ACTIONS, type ActionId } from './actions.js';
-import { KeymapRegistry, normalizeKey, type KeyContext } from './registry.js';
+import { isTextInput, KeymapRegistry, normalizeKey, type KeyContext } from './registry.js';
 
 interface KeymapContextValue {
   registry: KeymapRegistry;
@@ -17,11 +17,6 @@ interface KeymapContextValue {
 }
 
 const KeymapContext = createContext<KeymapContextValue | null>(null);
-
-function isTextInput(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-}
 
 export function KeymapProvider({
   context,

@@ -111,9 +111,9 @@ describe('keymap registry', () => {
 
   it('prefers context bindings and suspends globals in modal contexts', () => {
     const registry = new KeymapRegistry(ACTIONS);
-    expect(registry.resolve('ArrowDown', 'overview')?.id).toBe('overview.down');
+    expect(registry.resolve('ArrowDown', 'overview')?.id).toBe('file.next');
     expect(registry.resolve('ArrowDown', 'picker')?.id).toBe('picker.down');
-    expect(registry.resolve('j', 'diff')?.id).toBe('hunk.next');
+    expect(registry.resolve('J', 'diff')?.id).toBe('hunk.next');
     expect(registry.resolve('n', 'picker')).toBeUndefined();
     expect(registry.resolve('?', 'help')?.id).toBe('help.close');
     expect(registry.resolve('Escape', 'finish')?.id).toBe('finish.close');
@@ -124,10 +124,10 @@ describe('keymap registry', () => {
     const registry = new KeymapRegistry(ACTIONS);
     const handler = vi.fn();
     const unbind = registry.bind('hunk.next', handler);
-    expect(registry.dispatch('j', 'diff')).toBe(true);
+    expect(registry.dispatch('J', 'diff')).toBe(true);
     expect(handler).toHaveBeenCalledOnce();
     unbind();
-    expect(registry.dispatch('j', 'diff')).toBe(true);
+    expect(registry.dispatch('J', 'diff')).toBe(true);
     expect(handler).toHaveBeenCalledOnce();
 
     const commented = vi.fn();
@@ -150,7 +150,7 @@ describe('keymap registry', () => {
     const keys = (['overview', 'diff'] as const).flatMap((context) =>
       registry.hints(context).flatMap((h) => h.keys.flat()),
     );
-    for (const k of ['j', 'k', 'J', 'K', 'n', 'v', 'c', 'f', 'ArrowLeft', 'h', 'l', '?'])
+    for (const k of ['j', 'k', 'J', 'K', 'n', 'N', 'v', 'c', 'f', 'ArrowLeft', 'h', 'l', '?'])
       expect(keys).toContain(k);
   });
 
@@ -179,18 +179,27 @@ describe('keymap registry', () => {
     expect(arrows).toBe(8); // overview ←↓↑→, picker ↓↑ and Shift+↓↑
   });
 
-  it('moves hunk navigation to J/K in the overview and keeps j/k in the diff', () => {
+  it('binds j/k to files and J/K to hunks in both panes (no context swap)', () => {
     const registry = new KeymapRegistry(ACTIONS);
-    expect(registry.resolve('j', 'overview')?.id).toBe('overview.down');
-    expect(registry.resolve('k', 'overview')?.id).toBe('overview.up');
+    for (const context of ['overview', 'diff'] as const) {
+      expect(registry.resolve('j', context)?.id, context).toBe('file.next');
+      expect(registry.resolve('k', context)?.id, context).toBe('file.prev');
+      expect(registry.resolve('J', context)?.id, context).toBe('hunk.next');
+      expect(registry.resolve('K', context)?.id, context).toBe('hunk.prev');
+      expect(registry.resolve('n', context)?.id, context).toBe('review.nextUnreviewed');
+      expect(registry.resolve('N', context)?.id, context).toBe('review.prevVisited');
+      expect(registry.resolve('v', context)?.id, context).toBe('review.toggleViewed');
+      expect(registry.resolve('V', context)?.id, context).toBe('review.viewedAndNext');
+      // L is reserved for the layer toggle (graph.toggleLayers).
+      expect([undefined, 'graph.toggleLayers'], context).toContain(
+        registry.resolve('L', context)?.id,
+      );
+    }
+    expect(registry.resolve('ArrowDown', 'overview')?.id).toBe('file.next');
+    expect(registry.resolve('ArrowUp', 'overview')?.id).toBe('file.prev');
+    expect(registry.resolve('ArrowDown', 'diff')).toBeUndefined();
     expect(registry.resolve('h', 'overview')?.id).toBe('graph.callers');
     expect(registry.resolve('l', 'overview')?.id).toBe('graph.callees');
-    expect(registry.resolve('J', 'overview')?.id).toBe('hunk.next');
-    expect(registry.resolve('K', 'overview')?.id).toBe('hunk.prev');
-    expect(registry.resolve('j', 'diff')?.id).toBe('hunk.next');
-    expect(registry.resolve('k', 'diff')?.id).toBe('hunk.prev');
-    expect(registry.resolve('J', 'diff')?.id).toBe('file.next');
-    expect(registry.resolve('K', 'diff')?.id).toBe('file.prev');
     expect(registry.resolve('h', 'diff')).toBeUndefined();
     expect(registry.resolve('l', 'diff')).toBeUndefined();
     expect(registry.resolve('R', 'overview')?.id).toBe('review.reload');
@@ -226,13 +235,15 @@ describe('keymap registry', () => {
       `${h.keys.map((keys) => keys.join('/')).join(' ')} ${h.label}`;
     expect(overview.map(show)).toEqual(
       expect.arrayContaining([
+        'ArrowDown/j ArrowUp/k file',
         'J K hunk',
         'ArrowLeft/h callers',
         'ArrowRight/l callees',
-        'ArrowDown/j ArrowUp/k select',
       ]),
     );
-    expect(registry.hints('diff').map(show)).toContain('j k hunk');
+    expect(registry.hints('diff').map(show)).toEqual(
+      expect.arrayContaining(['j k file', 'J K hunk']),
+    );
     expect(registry.hints('picker').map(show)).toEqual(
       expect.arrayContaining([
         'ArrowDown/j ArrowUp/k move',

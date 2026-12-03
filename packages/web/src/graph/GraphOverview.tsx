@@ -19,7 +19,7 @@ export interface GraphOverviewProps {
   theme: 'light' | 'dark';
   reviewed: ReadonlySet<string>;
   review: GraphReview | null;
-  onOrder(paths: string[]): void;
+  onOrder(cards: string[][]): void;
   onSelect(path: string, symbolId: string | null): void;
   onNavigate(path: string, symbolId: string | null): void;
 }

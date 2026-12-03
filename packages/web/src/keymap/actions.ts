@@ -2,40 +2,41 @@ import type { ActionDefinition } from './registry.js';
 
 /** Every keyboard action in the app. Components bind handlers by id. */
 export const ACTIONS = [
-  // Navigation (everywhere outside overlays)
-  // In the overview, j/k move the selection like ↓/↑ (vim), so the hunk keys become J/K there
-  // and the file keys are left to ↓/j and ↑/k.
+  // Navigation (everywhere outside overlays): the same keys in the overview and the diff.
+  {
+    id: 'file.next',
+    keys: ['j'],
+    contextKeys: { overview: ['ArrowDown', 'j'] },
+    label: 'file',
+    description:
+      'Open the next file: graph cards in visual order (columns left to right, then the side groups) in graph mode, the list order in file-list mode',
+    hint: true,
+    hintGroup: 'file',
+  },
+  {
+    id: 'file.prev',
+    keys: ['k'],
+    contextKeys: { overview: ['ArrowUp', 'k'] },
+    label: 'file',
+    description: 'Open the previous file (same order)',
+    hint: true,
+    hintGroup: 'file',
+  },
   {
     id: 'hunk.next',
-    keys: ['j'],
-    contextKeys: { overview: ['J'] },
+    keys: ['J'],
     label: 'next hunk',
-    description: 'Jump to the next change in the diff (J in the overview)',
+    description: 'Jump to the next change in the diff',
     hint: true,
     hintGroup: 'hunk',
   },
   {
     id: 'hunk.prev',
-    keys: ['k'],
-    contextKeys: { overview: ['K'] },
+    keys: ['K'],
     label: 'prev hunk',
-    description: 'Jump to the previous change in the diff (K in the overview)',
+    description: 'Jump to the previous change in the diff',
     hint: true,
     hintGroup: 'hunk',
-  },
-  {
-    id: 'file.next',
-    keys: ['J'],
-    contextKeys: { overview: [] },
-    label: 'next file',
-    description: 'Open the next file (in the overview: ↓ / j)',
-  },
-  {
-    id: 'file.prev',
-    keys: ['K'],
-    contextKeys: { overview: [] },
-    label: 'prev file',
-    description: 'Open the previous file (in the overview: ↑ / k)',
   },
   {
     id: 'focus.toggle',
@@ -62,7 +63,14 @@ export const ACTIONS = [
     keys: ['n'],
     label: 'next unreviewed',
     description:
-      'Go to the next file that needs review: graph cards in call order (columns left to right, top to bottom), then the side groups; generated files are skipped',
+      'Go forward again after N; otherwise to the next file that needs review: graph cards in call order (columns left to right, top to bottom), then the side groups; generated files are skipped',
+    hint: true,
+  },
+  {
+    id: 'review.prevVisited',
+    keys: ['N'],
+    label: 'back',
+    description: 'Go back to the previously visited file (like browser Back; n goes forward again)',
     hint: true,
   },
   {
@@ -71,6 +79,13 @@ export const ACTIONS = [
     label: 'viewed',
     description: 'Toggle the Viewed mark of the current file (synced with GitHub in PR mode)',
     hint: true,
+  },
+  {
+    id: 'review.viewedAndNext',
+    keys: ['V'],
+    label: 'viewed + next',
+    description:
+      'Mark the current file viewed and go to the next file that needs review (v, then n)',
   },
   {
     id: 'review.refresh',
@@ -139,24 +154,6 @@ export const ACTIONS = [
     description: 'Go to the first callee of the selected symbol or file (pans the graph)',
     contexts: ['overview'],
     hint: true,
-  },
-  {
-    id: 'overview.down',
-    keys: ['ArrowDown', 'j'],
-    label: 'select',
-    description: 'Select the next file (graph: next card left to right)',
-    contexts: ['overview'],
-    hint: true,
-    hintGroup: 'select',
-  },
-  {
-    id: 'overview.up',
-    keys: ['ArrowUp', 'k'],
-    label: 'select',
-    description: 'Select the previous file',
-    contexts: ['overview'],
-    hint: true,
-    hintGroup: 'select',
   },
   {
     id: 'overview.toggleMode',

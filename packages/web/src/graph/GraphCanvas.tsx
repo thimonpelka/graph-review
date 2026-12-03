@@ -54,8 +54,8 @@ export interface GraphCanvasProps {
   /** Viewed files, drawn slim; a stable set so unrelated review changes do not relayout. */
   reviewed: ReadonlySet<string>;
   review: GraphReview | null;
-  /** Reports changed files in visual order (columns left to right, then side groups). */
-  onOrder(paths: string[]): void;
+  /** Reports the cards in visual order with their files (see `GraphOrder`); drives `j` / `k`. */
+  onOrder(cards: string[][]): void;
   /** Selection by clicking (no panning). */
   onSelect(path: string, symbolId: string | null): void;
   /** Selection by keyboard or links (pans to the target). */
@@ -254,19 +254,10 @@ export function GraphCanvas(props: GraphCanvasProps) {
     return () => cancelAnimationFrame(frame);
   }, [laid, fitKey, nodes.length, flow]);
 
-  const order = useMemo(() => (laid ? visualOrder(laid) : []), [laid]);
   useEffect(() => {
-    onOrder(order.filter((id) => model.files.get(id)?.changed));
-  }, [order, model, onOrder]);
-  const step = (delta: number) => {
-    if (order.length === 0) return;
-    const current = selection ? cardOf(model, selection.path, state) : null;
-    const index = current ? order.indexOf(current) : -1;
-    const next = order[index < 0 ? 0 : Math.max(0, Math.min(order.length - 1, index + delta))];
-    if (!next) return;
-    const chain = model.chains.get(next);
-    onNavigate(chain ? (chain.paths[0] ?? next) : next, null);
-  };
+    const order = laid ? visualOrder(laid) : [];
+    onOrder(order.map((id) => model.chains.get(id)?.paths ?? [id]));
+  }, [laid, model, onOrder]);
   const follow = (direction: 'callers' | 'callees') => {
     if (!selection) return;
     const ofSymbol = model[direction](selection.path, selection.symbolId);
@@ -279,8 +270,6 @@ export function GraphCanvas(props: GraphCanvasProps) {
     const target = direction === 'callees' ? edge.to : edge.from;
     onNavigate(target.path, target.symbolId);
   };
-  useAction('overview.down', () => step(1));
-  useAction('overview.up', () => step(-1));
   useAction('graph.callees', () => follow('callees'));
   useAction('graph.callers', () => follow('callers'));
 
@@ -380,7 +369,7 @@ function absolutePosition(layout: Layout, id: string): { x: number; y: number } 
   return frame ? { x: frame.x + position.x, y: frame.y + position.y } : position;
 }
 
-/** Cards left to right, top to bottom: the order for ↑/↓ stepping. */
+/** Cards left to right, top to bottom: the order for next / previous file. */
 function visualOrder({ view, layout }: Laid): string[] {
   return view.cards
     .map((card) => ({

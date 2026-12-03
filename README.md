@@ -202,29 +202,34 @@ the window.
 
 ### Keybindings
 
-Arrow keys have vim equivalents (`h` `j` `k` `l`). In the overview (graph or file list) `j` /
-`k` move the selection like `↓` / `↑`, so the hunk keys move to `J` / `K` there; in the diff
-`j` / `k` stay next / previous hunk and `J` / `K` next / previous file.
+Arrow keys have vim equivalents (`h` `j` `k` `l`). The navigation keys are the same in the
+overview and the diff: `j` / `k` (also `↓` / `↑` in the overview) open the next / previous
+file and `J` / `K` jump to the next / previous change (hunk). Files are stepped in one order in
+both panes: the graph's visual order (columns left to right, then the side groups) in graph mode,
+the list order in file-list mode. Every file you open is remembered: `N` goes back through the
+visited files like a browser's Back, and `n` goes forward again before it moves on to the next
+file that needs review.
 
 | Key                           | Where      | Action                                                      |
 | ----------------------------- | ---------- | ----------------------------------------------------------- |
-| `j` / `k`                     | diff       | Next / previous change (hunk) in the diff                   |
-| `J` / `K`                     | diff       | Next / previous file                                        |
+| `j` / `k`                     | everywhere | Next / previous file                                        |
+| `J` / `K`                     | everywhere | Next / previous change (hunk) in the diff                   |
 | `Tab`                         | everywhere | Switch focus between overview and diff                      |
-| `n`                           | everywhere | Next file that needs review                                 |
+| `n`                           | everywhere | Forward after `N`, else next file that needs review         |
+| `N`                           | everywhere | Back to the previously visited file                         |
 | `v`                           | everywhere | Toggle Viewed of the current file                           |
+| `V`                           | everywhere | Mark viewed, then next file that needs review (`v` `n`)     |
 | `c`                           | everywhere | Comment on the selected lines, or on the file               |
 | `f`                           | PR mode    | Finish review                                               |
 | `r`                           | everywhere | Refetch GitHub viewed state and threads                     |
 | `R`                           | everywhere | Reload the comparison in place (new commits)                |
 | `o`                           | everywhere | Pop the focused pane out into its own window / dock it back |
 | `p`                           | everywhere | Commit picker                                               |
-| `s` / `w`                     | everywhere | Split / unified diff; line wrapping                         |
+| `s` / `w`                     | everywhere | Split / unified diff (default unified); line wrapping       |
 | `t`                           | everywhere | Light / dark theme                                          |
 | `?`                           | everywhere | Help with all keys                                          |
 | `←` `h` / `→` `l`             | overview   | Follow the first caller / callee (pans the graph)           |
-| `↓` `j` / `↑` `k`             | overview   | Next / previous file                                        |
-| `J` / `K`                     | overview   | Next / previous change (hunk) in the diff                   |
+| `↓` / `↑`                     | overview   | Next / previous file (like `j` / `k`)                       |
 | `g`                           | overview   | Toggle call graph and file list                             |
 | `Enter`                       | overview   | Focus the diff of the selected file                         |
 | `↓` `j` / `↑` `k`             | picker     | Move the cursor                                             |

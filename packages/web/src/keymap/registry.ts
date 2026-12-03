@@ -7,7 +7,8 @@ export interface ActionDefinition {
   keys: readonly string[];
   /**
    * Keys that replace `keys` in specific contexts (an empty list unbinds the action there), e.g.
-   * next hunk is `j` in the diff but `J` in the overview, where `j` moves the selection.
+   * next file is `j` everywhere and additionally `↓` in the overview. Keep the default keys in
+   * the list: the same key should do the same thing in every pane.
    */
   contextKeys?: Partial<Record<KeyContext, readonly string[]>>;
   /** Hints of consecutive actions with the same group merge into one (`J/K hunk`). */
@@ -43,6 +44,34 @@ export function keysIn(action: ActionDefinition, context: KeyContext): readonly 
 
 /** Contexts that capture the keyboard; global bindings are suspended while they are active. */
 const MODAL_CONTEXTS: ReadonlySet<KeyContext> = new Set(['picker', 'help', 'finish', 'editor']);
+
+/** Input types that take typed text; keys typed into them never trigger actions. */
+const TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+  '',
+  'text',
+  'search',
+  'email',
+  'url',
+  'tel',
+  'number',
+  'password',
+]);
+
+/**
+ * Whether a key event target takes typed text (text fields, text areas, selects, editable
+ * content). Checkboxes, radios and buttons keep focus after a click but take no text, so keys
+ * still work there.
+ */
+export function isTextInput(target: unknown): boolean {
+  if (typeof target !== 'object' || target === null) return false;
+  const element = target as { tagName?: unknown; type?: unknown; isContentEditable?: unknown };
+  if (typeof element.tagName !== 'string') return false;
+  if (element.isContentEditable === true) return true;
+  const tag = element.tagName.toUpperCase();
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag !== 'INPUT') return false;
+  return TEXT_INPUT_TYPES.has(typeof element.type === 'string' ? element.type.toLowerCase() : '');
+}
 
 interface KeyEventLike {
   key: string;
