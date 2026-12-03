@@ -6,7 +6,7 @@ import {
   GitHubViewedStateClient,
   ReadOnlyReviewCommentsClient,
 } from '@graph-review/github';
-import { REVIEW_SCHEMA, graphReviewHome, Store } from '@graph-review/store';
+import { REVIEW_SCHEMA, UI_STATE_SCHEMA, graphReviewHome, Store } from '@graph-review/store';
 import { createApp } from './app.js';
 import { createGraphService } from './graph-service.js';
 import { ReviewSession } from './session.js';
@@ -42,8 +42,12 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
     repoRoot: repo.root,
     cachePath: join(graphReviewHome(), 'cache', 'analysis.sqlite'),
   });
-  // Review state is user data, so it lives outside the disposable cache directory.
-  const reviewStore = Store.open(join(graphReviewHome(), 'state.sqlite'), [REVIEW_SCHEMA]);
+  // Review state, drafts and preferences are user data, so they live outside the disposable
+  // cache directory.
+  const reviewStore = Store.open(join(graphReviewHome(), 'state.sqlite'), [
+    REVIEW_SCHEMA,
+    UI_STATE_SCHEMA,
+  ]);
   const dispose = async () => {
     await graphs.dispose();
     reviewStore.close();

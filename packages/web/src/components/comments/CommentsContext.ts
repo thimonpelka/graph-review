@@ -1,5 +1,6 @@
 import type { CommentsStateResponse } from '@graph-review/core/protocol';
-import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { safeLocalStorage, serverDraftRemote } from '../../api/persistence.js';
 import type { CommentActions } from '../../api/useComments.js';
 import { DraftStore, type Draft } from '../../lib/drafts.js';
 
@@ -24,27 +25,38 @@ export function useCommentsUi(): CommentsUi {
   return value;
 }
 
-/** Draft store of one review (null key: in-memory only), persisted in localStorage. */
+/**
+ * Draft store of one review (null key: in-memory only), kept by the server for the session's
+ * review scope and cached in localStorage under the key.
+ */
 export function useDraftStore(storageKey: string | null): {
   store: DraftStore;
   map: ReadonlyMap<string, Draft>;
 } {
   const store = useMemo(
     () =>
-      new DraftStore(storageKey ? safeLocalStorage() : null, `graph-review:drafts:${storageKey}`),
+      storageKey
+        ? new DraftStore(
+            safeLocalStorage(),
+            `graph-review:drafts:${storageKey}`,
+            serverDraftRemote(),
+          )
+        : new DraftStore(null, 'graph-review:drafts:null'),
     [storageKey],
   );
+  useEffect(() => {
+    const stop = store.start();
+    // Typing stopped less than a moment ago: write it before the window goes.
+    const onHide = () => store.flush();
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      stop();
+    };
+  }, [store]);
   const map = useSyncExternalStore(
     (listener) => store.subscribe(listener),
     () => store.snapshot(),
   );
   return { store, map };
-}
-
-function safeLocalStorage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }

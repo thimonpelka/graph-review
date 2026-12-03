@@ -13,7 +13,7 @@ import {
   createDefaultAnalyzers,
   ProjectIndexer,
 } from '@graph-review/analyzers';
-import { REVIEW_SCHEMA, Store } from '@graph-review/store';
+import { REVIEW_SCHEMA, Store, UI_STATE_SCHEMA } from '@graph-review/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeCommentsClient } from '../../../test-utils/fake-comments-client.js';
 import { FixtureRepo } from '../../../test-utils/fixture-repo.js';
@@ -139,7 +139,7 @@ describe('reload and last review in a PR session', () => {
           new ProjectIndexer(createDefaultAnalyzers(createAnalysisHost({ threads: 0 })), null),
           null,
         ),
-        reviewStore: Store.open(':memory:', [REVIEW_SCHEMA]),
+        reviewStore: Store.open(':memory:', [REVIEW_SCHEMA, UI_STATE_SCHEMA]),
         viewedClient: null,
         commentsClient: client,
         commentsRefreshMs: null,

@@ -180,7 +180,10 @@ that still needs review (graph cards in call order, then the side groups).
   unresolve, edit or delete drafts.
 - **Finish review** (`f`): summary with GitHub-rendered preview, Comment / Approve / Request
   changes. GitHub's errors are shown as is.
-- Text being typed is kept in `localStorage` per PR until sent. `Ctrl+Enter` saves, `Esc` leaves.
+- Text being typed is kept as a draft per PR until sent: on the server (`state.sqlite`), so it
+  survives reloads, crashes and restarts on another port, and shared by all windows of the
+  session (a pop-out and the main window never overwrite each other's drafts). `Ctrl+Enter`
+  saves, `Esc` leaves.
 
 ### New commits: reload in place
 
@@ -195,10 +198,10 @@ cards and comment drafts stay. New comments are anchored to the new head.
 
 "Pop out" in the graph toolbar or the diff header (or `o` for the focused pane) opens that pane in
 its own browser window, e.g. the graph on a second screen. All windows stay in sync: selection
-and graph navigation through a `BroadcastChannel`, viewed state and comments through the server
-push. The main window shows the remaining pane full width with a "Dock" bar; closing the pop-out
-(or "Dock" / `o` in it) docks the pane back. Allow pop-ups for `127.0.0.1` if the browser blocks
-the window.
+and graph navigation through a `BroadcastChannel`; viewed state, comments, drafts and preferences
+through the server push. The main window shows the remaining pane full width with a "Dock" bar;
+closing the pop-out (or "Dock" / `o` in it) docks the pane back. Allow pop-ups for `127.0.0.1` if
+the browser blocks the window.
 
 ### Keybindings
 
@@ -277,8 +280,15 @@ Globs are repo-relative with forward slashes; patterns without `/` match at any 
 - `~/.graph-review/cache/analysis.sqlite`: per-blob analysis cache (compact form) and a graph cache
   keyed by both revisions, config, file categories and analyzer versions. Entries unused for 30
   days are dropped. Deleting the file is always safe.
-- `~/.graph-review/state.sqlite`: local review state (viewed ticks), per repository and review
-  scope (PR number or the comparison as written, so ticks survive new pushes).
+- `~/.graph-review/state.sqlite`: your data, never pruned:
+  - review state (viewed ticks) and unsent comment drafts, per repository and review scope (PR
+    number or the comparison as written, so they survive new pushes);
+  - UI preferences (theme, diff mode, wrapping, overview mode, ...), global for all repositories.
+
+  The browser's `localStorage` only caches drafts and preferences for a fast first render: it
+  belongs to the server's origin, which changes with the (random by default) port. Drafts and
+  preferences cached there by an earlier version are moved to `state.sqlite` once.
+
 - `$GRAPH_REVIEW_HOME` replaces `~/.graph-review`.
 - On the first start without `$GRAPH_REVIEW_HOME`, a home directory from before the tool's
   rename is moved to `~/.graph-review` (once, logged) if `~/.graph-review` does not exist yet.
@@ -312,7 +322,7 @@ npm workspaces, ESM, strict TypeScript with project references. Dependencies poi
 | Package                   | Responsibility                                                                                                                                                                                                                             |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `@graph-review/core`      | Domain model (comparison, change sets, file diffs, commits, symbols, edges, graph, review state, comments), analyzer plugin contract, graph building, and `protocol`: the HTTP/WS API including the compact graph wire form. Pure, no I/O. |
-| `@graph-review/store`     | SQLite (`node:sqlite`) with per-feature schema modules: a namespaced, compressed key/value cache and the review-state tables.                                                                                                              |
+| `@graph-review/store`     | SQLite (`node:sqlite`) with per-feature schema modules: a namespaced, compressed key/value cache, the review-state tables, comment drafts and UI preferences.                                                                              |
 | `@graph-review/analyzers` | tree-sitter host (`web-tree-sitter`, parser worker threads), C# and TypeScript/TSX plugins, Swagger bridge, project indexer with a compact blob-keyed analysis cache.                                                                      |
 | `@graph-review/git`       | git CLI wrapper (no shell, argument arrays), long-lived `cat-file --batch` reader, diff parser, diff hashes, commit listing, patch ids, all comparison modes.                                                                              |
 | `@graph-review/config`    | `.graph-review.yml` zod schema and defaults, loading from the base revision, glob matching, classification, and the `init` suggestion.                                                                                                     |

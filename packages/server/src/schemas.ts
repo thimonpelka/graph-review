@@ -2,14 +2,19 @@ import type {
   AddReplyRequest,
   AddThreadRequest,
   BlobQuery,
+  CodeReference,
   CommitListQuery,
   ComparisonSpec,
   DeleteCommentRequest,
+  DeleteDraftQuery,
+  DraftTarget,
   FileDiffQuery,
   GraphQuery,
   LineAnchor,
   MarkdownPreviewRequest,
   PullRequestCommentRequest,
+  PutDraftRequest,
+  PutPreferenceRequest,
   ResolveThreadRequest,
   SelectComparisonRequest,
   SetSymbolCheckedRequest,
@@ -134,4 +139,44 @@ export const pullRequestCommentSchema: z.ZodType<PullRequestCommentRequest> = z.
 
 export const markdownPreviewSchema: z.ZodType<MarkdownPreviewRequest> = z.object({
   text: commentBody,
+});
+
+/** Id of a browser window, echoed in change events. */
+const origin = z.string().min(1).max(128);
+const draftKey = z.string().min(1).max(8192);
+
+const codeReferenceSchema: z.ZodType<CodeReference> = z.object({
+  changeSet: z.string().min(1),
+  path: repoPath,
+  side: z.enum(['base', 'head']),
+  lines: z.object({ start: lineNumber, end: lineNumber }).optional(),
+});
+
+const draftTargetSchema: z.ZodType<DraftTarget> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('thread'), path: repoPath, anchor: lineAnchorSchema.nullable() }),
+  z.object({ kind: z.literal('reply'), path: repoPath, threadId: nodeId }),
+  z.object({ kind: z.literal('edit'), path: repoPath, commentId: nodeId }),
+  z.object({ kind: z.literal('permalink'), reference: codeReferenceSchema }),
+  z.object({ kind: z.literal('summary') }),
+]);
+
+export const putDraftSchema: z.ZodType<PutDraftRequest> = z.object({
+  draft: z.object({
+    key: draftKey,
+    target: draftTargetSchema,
+    body: commentBody,
+    updatedAt: z.number().int().nonnegative(),
+  }),
+  origin,
+});
+
+export const deleteDraftQuerySchema: z.ZodType<DeleteDraftQuery> = z.object({
+  key: draftKey,
+  origin,
+});
+
+export const putPreferenceSchema: z.ZodType<PutPreferenceRequest> = z.object({
+  key: z.string().min(1).max(256),
+  value: z.json(),
+  origin,
 });

@@ -28,6 +28,11 @@ import type {
   SetSymbolCheckedRequest,
   SetViewedRequest,
   SubmitReviewRequest,
+  DeleteDraftQuery,
+  DraftListResponse,
+  PreferencesResponse,
+  PutDraftRequest,
+  PutPreferenceRequest,
 } from '@graph-review/core';
 import { reviewScopeKey, summarizeFileDiff } from '@graph-review/core';
 import {
@@ -49,7 +54,7 @@ import {
   type ReviewCommentsClient,
   type ViewedStateClient,
 } from '@graph-review/github';
-import { ReviewStateTable, type Store } from '@graph-review/store';
+import { DraftTable, PreferenceTable, ReviewStateTable, type Store } from '@graph-review/store';
 import { CommentsTracker } from './comments.js';
 import { BadRequestError, NotFoundError } from './errors.js';
 import type { GraphService } from './graph-service.js';
@@ -67,7 +72,7 @@ export interface SessionOptions {
   graphs: GraphService;
   /** Local config file used instead of `.graph-review.yml` at the base revision. */
   configFile?: string;
-  /** Holds local review state; opened with `REVIEW_SCHEMA`. */
+  /** Holds local review state, drafts and UI preferences; opened with `REVIEW_SCHEMA` and `UI_STATE_SCHEMA`. */
   reviewStore: Store;
   /** Syncs viewed state with GitHub in PR mode; null keeps it local. */
   viewedClient: ViewedStateClient | null;
@@ -89,11 +94,18 @@ export interface SessionOptions {
 
 export type ReviewEvent = Extract<
   ServerEvent,
-  { type: 'review-changed' } | { type: 'review-sync-failed' } | { type: 'comments-changed' }
+  | { type: 'review-changed' }
+  | { type: 'review-sync-failed' }
+  | { type: 'comments-changed' }
+  | { type: 'draft-changed' }
+  | { type: 'preference-changed' }
 >;
 
 interface Scope {
   info: ScopeInfo;
+  /** Identifies the review in the state store (viewed marks, drafts). */
+  key: string;
+  drafts: DraftTable;
   comparison: Comparison;
   commits: CommitInfo[];
   /** `commits` are `listBase..headSha`. */
@@ -123,11 +135,14 @@ export class ReviewSession {
   private readonly reviewListeners = new Set<ReviewListener>();
   private reviewVersion = 0;
   private commentsVersion = 0;
+  private readonly preferenceTable: PreferenceTable;
 
   private constructor(
     readonly repo: GitRepository,
     private readonly options: SessionOptions,
-  ) {}
+  ) {
+    this.preferenceTable = new PreferenceTable(options.reviewStore);
+  }
 
   static async create(
     repo: GitRepository,
@@ -259,6 +274,45 @@ export class ReviewSession {
 
   renderMarkdown(text: string): Promise<string> {
     return this.commentsTracker().renderMarkdown(text);
+  }
+
+  /** Comment drafts of the current review scope. */
+  drafts(): DraftListResponse {
+    return { scope: this.scope.key, drafts: this.scope.drafts.list() };
+  }
+
+  /** Stores a draft; other windows hear of it unless a later write of it was stored. */
+  putDraft(request: PutDraftRequest): void {
+    const { key, drafts } = this.scope;
+    if (!drafts.put(request.draft)) return;
+    this.emitReview({
+      type: 'draft-changed',
+      scope: key,
+      key: request.draft.key,
+      draft: request.draft,
+      origin: request.origin,
+    });
+  }
+
+  deleteDraft(query: DeleteDraftQuery): void {
+    const { key, drafts } = this.scope;
+    if (!drafts.delete(query.key)) return;
+    this.emitReview({
+      type: 'draft-changed',
+      scope: key,
+      key: query.key,
+      draft: null,
+      origin: query.origin,
+    });
+  }
+
+  preferences(): PreferencesResponse {
+    return { values: this.preferenceTable.all() };
+  }
+
+  setPreference(request: PutPreferenceRequest): void {
+    this.preferenceTable.set(request.key, request.value);
+    this.emitReview({ type: 'preference-changed', ...request });
   }
 
   private commentsTracker(): CommentsTracker {
@@ -424,11 +478,14 @@ export class ReviewSession {
       ? await loadConfigFile(this.options.configFile)
       : await loadConfigAtRevision(this.repo, comparison.baseSha);
     const label = pullRequest ? `#${pullRequest.number} ${pullRequest.title}` : comparison.label;
-    const review = await this.createReviewTracker(spec, comparison, pullRequest);
+    const key = await this.scopeKey(spec, comparison);
+    const review = this.createReviewTracker(key, comparison, pullRequest);
     const comments = this.createCommentsTracker(comparison, pullRequest);
     this.scope?.comments?.dispose();
     this.scope = {
       info: { spec, label, baseSha: comparison.baseSha, headSha: comparison.headSha, pullRequest },
+      key,
+      drafts: new DraftTable(this.options.reviewStore, this.repo.root, key),
       comparison: { ...comparison, spec, label },
       commits,
       listBase: resolvable.kind === 'refs' ? resolvable.base : comparison.baseSha,
@@ -473,19 +530,22 @@ export class ReviewSession {
     return tracker;
   }
 
-  private async createReviewTracker(
-    spec: ComparisonSpec,
-    comparison: Comparison,
-    pullRequest: PullRequestInfo | null,
-  ): Promise<ReviewTracker> {
-    const { reviewStore, viewedClient } = this.options;
-    const scopeKey = reviewScopeKey(
+  private async scopeKey(spec: ComparisonSpec, comparison: Comparison): Promise<string> {
+    return reviewScopeKey(
       spec.kind === 'refs'
         ? { ...spec, base: await this.stableRef(spec.base), head: await this.stableRef(spec.head) }
         : spec.kind === 'commits'
           ? { kind: 'commits', shas: comparison.commits }
           : spec,
     );
+  }
+
+  private createReviewTracker(
+    scopeKey: string,
+    comparison: Comparison,
+    pullRequest: PullRequestInfo | null,
+  ): ReviewTracker {
+    const { reviewStore, viewedClient } = this.options;
     const tracker: ReviewTracker = new ReviewTracker({
       table: new ReviewStateTable(reviewStore, this.repo.root, scopeKey),
       scope: comparison,
