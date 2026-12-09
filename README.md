@@ -29,7 +29,15 @@ review comments).
 ## Install
 
 ```sh
-git clone <this repository> graph-review
+npm install -g graphrev
+```
+
+This puts the `graph-review` command on your PATH. Check your install with `graph-review --version`.
+
+### From source
+
+```sh
+git clone https://github.com/thimonpelka/graph-review.git
 cd graph-review
 npm install
 npm run build      # tsc -b for all packages, then the Vite build of the web UI
@@ -404,7 +412,7 @@ npm workspaces, ESM, strict TypeScript with project references. Dependencies poi
 | `@graph-review/github`    | PR metadata via `gh`, GraphQL client (token from `gh auth token`), viewed-state client, threads / pending review / submit / last submitted review, read-only wrapper.                                                                      |
 | `@graph-review/server`    | Fastify app: session = repo + comparison (reload, since-last-review), REST + WebSocket push, compression, static UI; graph service running the graph builder in a worker thread with a result cache.                                       |
 | `@graph-review/web`       | React + Vite UI: top bar and commit picker, call graph (React Flow, ELK layout in a worker) or file list, diff panel, comments, keymap registry with hint bar, pop-out windows synced over `BroadcastChannel`.                             |
-| `@graph-review/cli`       | `graph-review` binary and `init`.                                                                                                                                                                                                          |
+| `graphrev` (cli)          | `graph-review` binary and `init`. Published unscoped; provides the `graph-review` command.                                                                                                                                                  |
 
 Analyzers are plugins (`LanguageAnalyzer`, `BridgeAnalyzer` in `core/src/analyzer`) with plain
 JSON inputs and outputs, so an out-of-process analyzer (e.g. Roslyn over stdio) can implement the

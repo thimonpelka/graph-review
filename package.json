@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "description": "Review git changes as a call graph in a local browser UI.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "node": ">=22"
   },
@@ -30,7 +30,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "dev": "node scripts/dev.mjs",
-    "clean": "node scripts/clean.mjs"
+    "clean": "node scripts/clean.mjs",
+    "release": "node scripts/publish.mjs",
+    "release:dry": "node scripts/publish.mjs --dry-run"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -42,5 +44,9 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thimonpelka/graph-review.git"
   }
 }

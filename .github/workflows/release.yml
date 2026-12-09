@@ -1,0 +1,56 @@
+name: Release
+
+# Publishes every package to npm when a version tag is pushed, using npm
+# trusted publishing (OIDC) — no NPM_TOKEN secret, provenance is automatic.
+#
+#   node scripts/version.mjs 0.2.0
+#   git commit -am "Release v0.2.0" && git tag v0.2.0
+#   git push && git push origin v0.2.0
+#
+# One-time setup on npmjs.com: for EACH published package, add a trusted
+# publisher (Settings -> Trusted Publisher) with
+#   Organization or user: thimonpelka
+#   Repository:           graph-review
+#   Workflow filename:    release.yml
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write # create the GitHub release
+  id-token: write # OIDC token for npm trusted publishing + provenance
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      # Trusted publishing (OIDC) needs npm >= 11.5.1; Node 22 ships npm 10.
+      - run: npm install -g npm@latest
+
+      - run: npm ci
+
+      - name: Check tag matches package version
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="$(node -p "require('./packages/cli/package.json').version")"
+          if [ "$TAG" != "$PKG" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match graph-review version $PKG. Run scripts/version.mjs before tagging."
+            exit 1
+          fi
+
+      - name: Publish to npm (trusted publishing)
+        run: npm run release
+
+      - name: Create GitHub release
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --title "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}

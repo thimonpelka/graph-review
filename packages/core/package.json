@@ -1,7 +1,6 @@
 {
   "name": "@graph-review/core",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -24,7 +23,19 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/.tsbuildinfo"
   ],
-  "dependencies": {}
+  "dependencies": {},
+  "description": "Shared types and protocol for graph-review.",
+  "license": "MIT",
+  "author": "Thimon Pelka",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thimonpelka/graph-review.git",
+    "directory": "packages/core"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }
