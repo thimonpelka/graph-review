@@ -14,10 +14,11 @@ import {
   type Viewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useAction } from '../keymap/KeymapProvider.js';
 import { layerStyle, useLayers, type LayerHighlight } from '../lib/layers.js';
 import { layerBands, type LayerBand } from './bands.js';
+import { bundleEdges, edgeScale, type RenderedEdge } from './bundle.js';
 import { fitStep, fittingViewport, shouldApplyFocus, type Box } from './focus.js';
 import { layoutGraph, type Layout } from './layout.js';
 import {
@@ -174,67 +175,97 @@ export function GraphCanvas(props: GraphCanvasProps) {
     );
   }, [selection, setNodes, laid]);
 
-  const edgeViewOf = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const edgeView of laid?.view.edges ?? [])
-      for (const edge of edgeView.edges) map.set(edge.id, edgeView.id);
-    return map;
-  }, [laid]);
-
-  const selectedCard = selection && laid ? cardOf(model, selection.path, state) : null;
+  const selectionCard = selection && laid ? cardOf(model, selection.path, state) : null;
+  const selectedCard = laid?.view.cards.some((c) => c.id === selectionCard) ? selectionCard : null;
   // Type uses and links into the side groups (tests above all) would bury the call flow;
   // they are drawn for the selected card only. The impact view draws only traversed edges, so
   // its type uses (with the "Type uses" toggle) are part of the paths and always drawn.
+  // The rest is bundled per card pair, except for the selected card's own edges (see bundle.ts).
   const showWeak = !!impact;
-  const edges = useMemo<Edge[]>(
+  const rendered = useMemo<RenderedEdge[]>(
     () =>
-      (laid?.view.edges ?? [])
-        .filter(
+      bundleEdges(
+        (laid?.view.edges ?? []).filter(
           (edge) =>
             ((showWeak || edge.style !== 'weak') &&
               !laid?.layout.parents.has(edge.source) &&
               !laid?.layout.parents.has(edge.target)) ||
             edge.source === selectedCard ||
             edge.target === selectedCard,
-        )
-        .map((edge) => ({
+        ),
+        selectedCard,
+      ),
+    [laid, selectedCard, showWeak],
+  );
+  const edges = useMemo<Edge[]>(
+    () =>
+      rendered.map((edge) => {
+        const scale = edgeScale(edge.count);
+        const adjacent = edge.source === selectedCard || edge.target === selectedCard;
+        return {
           id: edge.id,
           source: edge.source,
           target: edge.target,
           sourceHandle: edge.sourceHandle,
           targetHandle: edge.targetHandle,
-          className: `edge edge--${edge.style} edge--${edge.confidence}`,
+          className: [
+            'edge',
+            `edge--${edge.style}`,
+            `edge--${edge.confidence}`,
+            edge.bundled ? 'edge--bundled' : '',
+            adjacent ? 'is-adjacent' : '',
+          ].join(' '),
+          // Thicker lines for more calls; the arrow (sized in stroke widths) grows more slowly.
+          style: { '--edge-scale': String(scale) } as CSSProperties,
           markerEnd: {
             type: MarkerType.ArrowClosed,
-            width: 14,
-            height: 14,
+            width: 14 / Math.sqrt(scale),
+            height: 14 / Math.sqrt(scale),
             color: EDGE_COLORS[edge.style],
           },
+          ...(edge.count >= 2 ? { label: `×${edge.count}`, labelBgPadding: [3, 1] } : {}),
           focusable: false,
-          data: { symbolEdges: edge.edges },
-        })),
-    [laid, selectedCard, showWeak],
+          data: { symbolEdges: edge.edges, bundled: edge.bundled },
+        } satisfies Edge;
+      }),
+    [rendered, selectedCard],
   );
 
+  // Symbol edge id → id of the line drawing it, for tracing on hover.
+  const edgeViewOf = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const edge of rendered)
+      for (const symbolEdge of edge.edges) map.set(symbolEdge.id, edge.id);
+    return map;
+  }, [rendered]);
+
+  // Edges not touching the selected card fade. Toggled on the DOM like `is-tracing`, which
+  // a React-rendered className would wipe.
+  useEffect(() => {
+    containerRef.current?.classList.toggle('has-selection', !!selectedCard);
+  }, [selectedCard]);
+
+  const traced = useRef<ReadonlySet<SymbolEdge> | null>(null);
   const highlight = useCallback(
-    (traced: ReadonlySet<SymbolEdge> | null) => {
+    (chain: ReadonlySet<SymbolEdge> | null) => {
+      traced.current = chain;
       const root = containerRef.current;
       if (!root) return;
       for (const element of root.querySelectorAll('.is-traced'))
         element.classList.remove('is-traced');
-      const active = !!traced && traced.size > 0;
+      const active = !!chain && chain.size > 0;
       root.classList.toggle('is-tracing', active);
       if (!active) return;
       const viewIds = new Set<string>();
       const symbols = new Set<string>();
-      for (const edge of traced) {
+      for (const edge of chain) {
         const id = edgeViewOf.get(edge.id);
         if (id) viewIds.add(id);
         symbols.add(edge.from.symbolId);
         symbols.add(edge.to.symbolId);
       }
       const cards = new Set<string>();
-      for (const edge of laid?.view.edges ?? []) {
+      for (const edge of rendered) {
         if (!viewIds.has(edge.id)) continue;
         cards.add(edge.source);
         cards.add(edge.target);
@@ -249,8 +280,20 @@ export function GraphCanvas(props: GraphCanvasProps) {
         if (symbols.has(element.dataset.symbol ?? '')) element.classList.add('is-traced');
       }
     },
-    [edgeViewOf, laid],
+    [edgeViewOf, rendered],
   );
+  // New lines (a selection splits or re-forms bundles) lose the trace classes: re-apply the
+  // trace once React Flow has drawn them. A hovered line that went away (a clicked bundle splits)
+  // never gets its mouse leave, so its trace ends here instead of sticking.
+  const hoveredEdge = useRef<string | null>(null);
+  useEffect(() => {
+    if (!traced.current) return undefined;
+    const hovered = hoveredEdge.current;
+    const gone = hovered !== null && !rendered.some((edge) => edge.id === hovered);
+    if (gone) hoveredEdge.current = null;
+    const frame = requestAnimationFrame(() => highlight(gone ? null : traced.current));
+    return () => cancelAnimationFrame(frame);
+  }, [highlight, rendered]);
 
   const actions = useMemo<GraphActions>(
     () => ({
@@ -381,14 +424,21 @@ export function GraphCanvas(props: GraphCanvasProps) {
               if (node.type === 'file') onSelect(node.id, null);
             }}
             onEdgeClick={(_, edge) => {
-              const symbolEdge = (edge.data as { symbolEdges: SymbolEdge[] }).symbolEdges[0];
-              if (symbolEdge) onNavigate(symbolEdge.to.path, symbolEdge.to.symbolId);
+              const data = edge.data as { symbolEdges: SymbolEdge[]; bundled: boolean };
+              const symbolEdge = data.symbolEdges[0];
+              // A bundle stands for several calls: go to the target card, not one of its rows.
+              if (symbolEdge)
+                onNavigate(symbolEdge.to.path, data.bundled ? null : symbolEdge.to.symbolId);
             }}
             onEdgeMouseEnter={(_, edge) => {
               const symbolEdges = (edge.data as { symbolEdges: SymbolEdge[] }).symbolEdges;
+              hoveredEdge.current = edge.id;
               if (symbolEdges.length > 0) highlight(model.trace({ edges: symbolEdges }));
             }}
-            onEdgeMouseLeave={() => highlight(null)}
+            onEdgeMouseLeave={() => {
+              hoveredEdge.current = null;
+              highlight(null);
+            }}
           >
             {bands.length > 0 && (
               <ViewportPortal>
