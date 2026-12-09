@@ -509,11 +509,16 @@
   pointer-events: none;
 }
 
-/* Edges: solid = exact, dashed = likely / guess, purple = bridge. */
+/* Edges: solid = exact, dashed = likely / guess, purple = bridge. Lines drawing several calls
+   (bundles of a card pair) set --edge-scale and get thicker. */
+
+.react-flow__edge.edge {
+  transition: opacity 120ms ease-out;
+}
 
 .react-flow__edge.edge path.react-flow__edge-path {
   stroke: var(--edge-flow);
-  stroke-width: 1.4;
+  stroke-width: calc(1.4px * var(--edge-scale, 1));
 }
 
 .react-flow__edge.edge--likely path.react-flow__edge-path {
@@ -526,7 +531,7 @@
 
 .react-flow__edge.edge--bridge path.react-flow__edge-path {
   stroke: var(--edge-bridge);
-  stroke-width: 2;
+  stroke-width: calc(2px * var(--edge-scale, 1));
 }
 
 .react-flow__edge.edge--weak path.react-flow__edge-path {
@@ -539,6 +544,25 @@
   opacity: 0.6;
 }
 
+/* "×N" on lines drawing several calls. */
+
+.react-flow__edge.edge .react-flow__edge-text {
+  fill: var(--fg-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.react-flow__edge.edge .react-flow__edge-textbg {
+  fill: var(--bg);
+  opacity: 0.85;
+}
+
+/* A selected card keeps its own edges at full strength; the rest fade (tracing takes over). */
+
+.graph-canvas.has-selection:not(.is-tracing) .react-flow__edge:not(.is-adjacent) {
+  opacity: 0.15;
+}
+
 /* Hovering an edge or symbol highlights its whole call chain. */
 
 .graph-canvas.is-tracing .react-flow__edge:not(.is-traced),
@@ -549,7 +573,7 @@
 
 .graph-canvas.is-tracing .react-flow__edge.is-traced path.react-flow__edge-path {
   stroke: var(--edge-traced);
-  stroke-width: 2.4;
+  stroke-width: max(2.4px, calc(1.4px * var(--edge-scale, 1)));
 }
 
 .card__row.is-traced {

@@ -131,6 +131,12 @@ collapse into one "⋯ N files" card. Tests, unconnected generated files and fil
 connections sit in framed groups below the flow. Hover an edge or a symbol to highlight its whole
 chain; `←` / `→` (or `h` / `l`) follow callers / callees.
 
+To keep large PRs readable, several calls between the same two cards are drawn as one
+card-to-card line, thicker the more calls it carries and labeled `×N`; hovering it traces all of
+them. The selected card's own edges are drawn per symbol row again, and every edge not touching
+it fades until the selection is cleared (hover tracing still wins). This applies to the impact
+view as well.
+
 With `layers` configured, each layer's columns are drawn as a tinted, labeled band and its cards
 get a stripe in the layer color (also when viewed and slim); the legend at the top left shows
 the colors in column order. The same color marks the file's dot in the file list and its layer

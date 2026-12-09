@@ -33,7 +33,11 @@ const HIDDEN_KINDS = new Set(['module', 'namespace']);
 const MAX_LINKED_ROWS = 8;
 /** Impact view: on-path rows listed per card before the expand toggle. */
 const MAX_IMPACT_ROWS = 12;
-const CONFIDENCE_RANK: Record<EdgeConfidence, number> = { exact: 0, likely: 1, guess: 2 };
+export const CONFIDENCE_RANK: Readonly<Record<EdgeConfidence, number>> = {
+  exact: 0,
+  likely: 1,
+  guess: 2,
+};
 
 export type EdgeStyle = 'flow' | 'bridge' | 'weak' | 'test';
 
@@ -378,7 +382,8 @@ export function hasStubs(info: ImpactNodeInfo): boolean {
   return info.stubs.callers > 0 || info.stubs.callees > 0;
 }
 
-function styleRank(style: EdgeStyle): number {
+/** Precedence of edge styles when several edges share one line: lower wins. */
+export function styleRank(style: EdgeStyle): number {
   return ['bridge', 'flow', 'weak', 'test'].indexOf(style);
 }
 
