@@ -7,6 +7,7 @@ import { CommentBadge } from '../components/comments/CommentBadge.js';
 import { StatusBadge } from '../components/StatusBadge.js';
 import { ChangedBadge, ViewedBox } from '../components/ViewedBox.js';
 import { layerStyle, useLayers } from '../lib/layers.js';
+import { distanceBadge } from './impact.js';
 import {
   CARD,
   HEADER_HANDLE,
@@ -23,6 +24,8 @@ export interface GraphActions {
   toggleFile(path: string): void;
   /** Highlights the call chains through a symbol (null clears). */
   trace(symbolId: string | null): void;
+  /** Impact view only: centre the view on a card / symbol (double-click, stubs). */
+  refocus?(path: string, symbolId: string | null): void;
 }
 
 export const GraphActionsContext = createContext<GraphActions | null>(null);
@@ -89,8 +92,11 @@ export const FileCardNode = memo(function FileCardNode({
   const fileReview = node.changed ? (review?.files[node.path] ?? null) : null;
   const checked = new Set(fileReview?.checkedSymbols);
   const { name, dir } = splitPath(node.path);
-  const preview = node.preview.slice(0, CARD.previewLines);
+  const impact = card.impact;
+  const preview = impact?.passThrough ? [] : node.preview.slice(0, CARD.previewLines);
   const layerColor = useLayers().colorOf(node.layer);
+  const badge = impact ? distanceBadge(impact) : null;
+  const refocus = actions.refocus;
   const classes = [
     'card',
     `card--${node.group}`,
@@ -98,6 +104,8 @@ export const FileCardNode = memo(function FileCardNode({
     node.category === 'generated' ? 'card--generated' : '',
     card.reviewed ? 'card--reviewed' : '',
     layerColor ? 'card--layered' : '',
+    impact?.direction === 'focus' ? 'card--focus' : '',
+    impact?.passThrough ? 'card--pass' : '',
     selected ? 'is-selected' : '',
   ];
   return (
@@ -128,13 +136,33 @@ export const FileCardNode = memo(function FileCardNode({
       })}
       <header
         className="card__header"
-        title={node.path}
+        title={refocus ? `${node.path}\nDouble-click to centre the impact view here` : node.path}
         onClick={(event) => {
           event.stopPropagation();
           actions.select(node.path, null);
         }}
+        onDoubleClick={
+          refocus
+            ? (event) => {
+                event.stopPropagation();
+                refocus(node.path, null);
+              }
+            : undefined
+        }
       >
         <div className="card__title">
+          {badge && (
+            <span
+              className={`card__distance card__distance--${impact?.direction}`}
+              title={
+                impact?.direction === 'up'
+                  ? `Caller, ${badge.slice(1)} step(s) from the focus`
+                  : `Callee, ${badge.slice(1)} step(s) from the focus`
+              }
+            >
+              {badge}
+            </span>
+          )}
           {node.status ? (
             <StatusBadge status={node.status} />
           ) : (
@@ -180,6 +208,14 @@ export const FileCardNode = memo(function FileCardNode({
               event.stopPropagation();
               actions.select(node.path, symbol.id);
             }}
+            onDoubleClick={
+              refocus
+                ? (event) => {
+                    event.stopPropagation();
+                    refocus(node.path, symbol.id);
+                  }
+                : undefined
+            }
             onMouseEnter={() => actions.trace(symbol.id)}
             onMouseLeave={() => actions.trace(null)}
           >
@@ -217,6 +253,28 @@ export const FileCardNode = memo(function FileCardNode({
             }}
           >
             {card.expanded ? '▴ show changed only' : `▸ ${card.hiddenRows} unchanged`}
+          </li>
+        )}
+        {impact && (impact.stubs.callers > 0 || impact.stubs.callees > 0) && (
+          <li className="card__row card__stubs">
+            {(['callers', 'callees'] as const).map((label) => {
+              const count = impact.stubs[label];
+              if (count <= 0) return null;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  className="link-button card__stub"
+                  title={`Not shown (depth or card budget). Click to centre the impact view on ${name}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    refocus?.(node.path, null);
+                  }}
+                >
+                  {label === 'callers' ? `← +${count} more callers` : `+${count} more callees →`}
+                </button>
+              );
+            })}
           </li>
         )}
       </ul>

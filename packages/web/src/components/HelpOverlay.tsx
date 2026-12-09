@@ -9,13 +9,21 @@ interface Section {
   matches(action: ActionDefinition): boolean;
 }
 
+const isImpact = (action: ActionDefinition) => action.id.startsWith('impact.');
+
 const SECTIONS: Section[] = [
-  { title: 'Everywhere', matches: (a) => !a.contexts },
+  { title: 'Everywhere', matches: (a) => !a.contexts && !isImpact(a) },
   {
     title: 'Overview (graph / files)',
     context: 'overview',
     // Overview actions, plus global actions with extra keys there (↓ / ↑ next / previous file)
-    matches: (a) => contextOf(a) === 'overview' || (a.contextKeys?.overview?.length ?? 0) > 0,
+    matches: (a) =>
+      !isImpact(a) && (contextOf(a) === 'overview' || (a.contextKeys?.overview?.length ?? 0) > 0),
+  },
+  {
+    title: 'Impact view (i)',
+    context: 'overview',
+    matches: isImpact,
   },
   { title: 'Commit picker', context: 'picker', matches: (a) => contextOf(a) === 'picker' },
   { title: 'Comment editor', context: 'editor', matches: (a) => contextOf(a) === 'editor' },

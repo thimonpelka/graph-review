@@ -1,4 +1,5 @@
 import type { GraphEdge as SymbolEdge } from '@graph-review/core';
+import type { ImpactMeta } from '@graph-review/core/protocol';
 import {
   Background,
   Controls,
@@ -10,6 +11,7 @@ import {
   ViewportPortal,
   type Edge,
   type Node,
+  type Viewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -48,6 +50,27 @@ export interface GraphFocus extends GraphSelection {
   seq: number;
 }
 
+/**
+ * Where a canvas left its viewport, so a remounted canvas (back from the impact view) shows the
+ * same part of the graph instead of fitting it again. Kept by the parent across remounts.
+ */
+export interface ViewportMemory {
+  /** The viewport last left with this `fitKey`, if any. */
+  get(fitKey: string): Viewport | null;
+  set(fitKey: string, viewport: Viewport): void;
+}
+
+/** A {@link ViewportMemory} for one canvas slot. */
+export function viewportMemory(): ViewportMemory {
+  let saved: { fitKey: string; viewport: Viewport } | null = null;
+  return {
+    get: (fitKey) => (saved?.fitKey === fitKey ? saved.viewport : null),
+    set: (fitKey, viewport) => {
+      saved = { fitKey, viewport };
+    },
+  };
+}
+
 export interface GraphCanvasProps {
   model: GraphModel;
   /** The view fits the whole graph when this changes, not on every new model (reloads). */
@@ -64,6 +87,12 @@ export interface GraphCanvasProps {
   onSelect(path: string, symbolId: string | null): void;
   /** Selection by keyboard or links (pans to the target). */
   onNavigate(path: string, symbolId: string | null): void;
+  /** Impact view: metadata of the impact graph `model` holds (badges, focus ring, stubs). */
+  impact?: ImpactMeta | null;
+  /** Impact view: re-focus on a card or symbol (double-click, "+N more" stubs). */
+  onRefocus?(path: string, symbolId: string | null): void;
+  /** Restores the viewport of an earlier mount with the same `fitKey`. */
+  viewportMemory?: ViewportMemory;
 }
 
 type FlowNode = FileFlowNode | ChainFlowNode | FrameFlowNode;
@@ -92,6 +121,9 @@ export function GraphCanvas(props: GraphCanvasProps) {
     onOrder,
     onSelect,
     onNavigate,
+    impact = null,
+    onRefocus,
+    viewportMemory,
   } = props;
   const [expandedChains, setExpandedChains] = useState<ReadonlySet<string>>(new Set());
   const [expandedFiles, setExpandedFiles] = useState<ReadonlySet<string>>(new Set());
@@ -101,11 +133,14 @@ export function GraphCanvas(props: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const flow = useReactFlow<FlowNode>();
   const fitted = useRef<string | null>(null);
-  const handledFocus = useRef<number>(-1);
+  // A canvas that restores a remembered viewport ignores the pan request it mounts with
+  // (made while another view was shown).
+  const [restoring] = useState(() => !!viewportMemory?.get(fitKey));
+  const handledFocus = useRef<number>(restoring && focus ? focus.seq : -1);
 
   const state = useMemo(
-    () => ({ expandedChains, expandedFiles, reviewed }),
-    [expandedChains, expandedFiles, reviewed],
+    () => ({ expandedChains, expandedFiles, reviewed, impact }),
+    [expandedChains, expandedFiles, reviewed, impact],
   );
   const view = useMemo(() => viewGraph(model, state), [model, state]);
 
@@ -148,13 +183,15 @@ export function GraphCanvas(props: GraphCanvasProps) {
 
   const selectedCard = selection && laid ? cardOf(model, selection.path, state) : null;
   // Type uses and links into the side groups (tests above all) would bury the call flow;
-  // they are drawn for the selected card only.
+  // they are drawn for the selected card only. The impact view draws only traversed edges, so
+  // its type uses (with the "Type uses" toggle) are part of the paths and always drawn.
+  const showWeak = !!impact;
   const edges = useMemo<Edge[]>(
     () =>
       (laid?.view.edges ?? [])
         .filter(
           (edge) =>
-            (edge.style !== 'weak' &&
+            ((showWeak || edge.style !== 'weak') &&
               !laid?.layout.parents.has(edge.source) &&
               !laid?.layout.parents.has(edge.target)) ||
             edge.source === selectedCard ||
@@ -176,7 +213,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
           focusable: false,
           data: { symbolEdges: edge.edges },
         })),
-    [laid, selectedCard],
+    [laid, selectedCard, showWeak],
   );
 
   const highlight = useCallback(
@@ -221,8 +258,9 @@ export function GraphCanvas(props: GraphCanvasProps) {
       toggleChain: (id) => setExpandedChains((prev) => toggle(prev, id)),
       toggleFile: (path) => setExpandedFiles((prev) => toggle(prev, path)),
       trace: (symbolId) => highlight(symbolId ? model.trace({ symbols: [symbolId] }) : null),
+      ...(onRefocus ? { refocus: onRefocus } : {}),
     }),
-    [onSelect, highlight, model],
+    [onSelect, highlight, model, onRefocus],
   );
 
   // A focus target inside a collapsed chain expands it (adjusted during render, not in an effect).
@@ -254,10 +292,24 @@ export function GraphCanvas(props: GraphCanvasProps) {
     // A reloaded graph keeps the viewport unless none of its cards would be visible.
     if (fitted.current === fitKey && anyCardVisible(laid, flow.getViewport(), containerRef.current))
       return;
+    const remembered = fitted.current !== fitKey ? viewportMemory?.get(fitKey) : null;
+    if (remembered) {
+      fitted.current = fitKey;
+      void flow.setViewport(remembered);
+      return;
+    }
     fitted.current = fitKey;
     const frame = requestAnimationFrame(() => void flow.fitView({ padding: 0.06, maxZoom: 1 }));
     return () => cancelAnimationFrame(frame);
-  }, [laid, fitKey, nodes.length, flow]);
+  }, [laid, fitKey, nodes.length, flow, viewportMemory]);
+
+  // Remember the viewport when the canvas goes away (e.g. replaced by the impact view).
+  useEffect(() => {
+    if (!viewportMemory) return undefined;
+    return () => {
+      if (fitted.current === fitKey) viewportMemory.set(fitKey, flow.getViewport());
+    };
+  }, [viewportMemory, fitKey, flow]);
 
   const layers = useLayers();
   const bands = useMemo(
@@ -305,6 +357,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
             maxZoom={2}
             onlyRenderVisibleElements
             nodesConnectable={false}
+            zoomOnDoubleClick={!onRefocus}
             disableKeyboardA11y
             deleteKeyCode={null}
             selectionKeyCode={null}

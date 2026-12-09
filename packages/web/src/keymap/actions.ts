@@ -296,6 +296,72 @@ export const ACTIONS = [
     description:
       'Toggle layer highlighting: column bands, card stripes and file-list dots in the layer colors',
   },
+
+  // Impact view (graph mode): the selected file or symbol in the middle, its callers left and
+  // its callees right, across the whole repository. Hints show only while the view is open.
+  {
+    id: 'impact.toggle',
+    keys: ['i'],
+    label: 'impact',
+    description:
+      'Toggle the impact view of the selected file or symbol: callers to the left, callees to the right, across the whole repository (not only the change set). i again returns to the review graph and its viewport',
+    hint: true,
+  },
+  {
+    id: 'impact.leave',
+    keys: ['Escape'],
+    label: 'leave impact',
+    description: 'Impact view: back to the review graph and its viewport',
+    contexts: ['overview', 'diff'],
+    hint: true,
+    mode: 'impact',
+  },
+  {
+    id: 'impact.refocus',
+    keys: ['Enter'],
+    label: 're-focus',
+    description:
+      'Impact view: centre the view on the selected card or symbol (or double-click it; a "+N more" stub re-focuses on its card). Recorded in the history: N goes back to the previous focus',
+    contexts: ['overview'],
+    hint: true,
+    mode: 'impact',
+  },
+  {
+    id: 'impact.upLess',
+    keys: ['['],
+    label: 'callers depth −',
+    description: 'Impact view: one caller level less (never below 1)',
+    hint: true,
+    hintGroup: 'callers depth',
+    mode: 'impact',
+  },
+  {
+    id: 'impact.upMore',
+    keys: [']'],
+    label: 'callers depth +',
+    description: 'Impact view: one caller level more',
+    hint: true,
+    hintGroup: 'callers depth',
+    mode: 'impact',
+  },
+  {
+    id: 'impact.downLess',
+    keys: ['{'],
+    label: 'callees depth −',
+    description: 'Impact view: one callee level less (never below 1)',
+    hint: true,
+    hintGroup: 'callees depth',
+    mode: 'impact',
+  },
+  {
+    id: 'impact.downMore',
+    keys: ['}'],
+    label: 'callees depth +',
+    description: 'Impact view: one callee level more',
+    hint: true,
+    hintGroup: 'callees depth',
+    mode: 'impact',
+  },
 ] as const satisfies readonly ActionDefinition[];
 
 export type ActionId = (typeof ACTIONS)[number]['id'];

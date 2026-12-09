@@ -211,6 +211,7 @@ describe('keymap registry', () => {
 
   it('never binds one key to two actions of the same precedence in a context', () => {
     // A global binding shadowed by a context-specific one is fine: resolve prefers the latter.
+    // A view's keys (`mode`) may reuse a key outside the view: only one of them is bound.
     const registry = new KeymapRegistry(ACTIONS);
     const contexts = ['overview', 'diff', 'picker', 'help', 'finish', 'editor'] as const;
     for (const context of contexts) {
@@ -220,7 +221,7 @@ describe('keymap registry', () => {
         const specific =
           action.contexts !== undefined || action.contextKeys?.[context] !== undefined;
         for (const k of keysIn(action, context)) {
-          const slot = `${specific ? 'specific' : 'global'} ${k}`;
+          const slot = `${specific ? 'specific' : 'global'} ${action.mode ?? ''} ${k}`;
           expect(seen.has(slot), `${k} in ${context} (${action.id})`).toBe(false);
           seen.add(slot);
         }

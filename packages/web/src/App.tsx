@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { useComments } from './api/useComments.js';
 import { useGraph } from './api/useGraph.js';
+import { useImpact } from './api/useImpact.js';
 import { useReviewSession } from './api/useReviewSession.js';
 import { useReviewState } from './api/useReviewState.js';
 import { CommitPicker } from './components/CommitPicker.js';
@@ -21,6 +22,18 @@ import type { RelationItem, Relations } from './components/RelationList.js';
 import { TopBar } from './components/TopBar.js';
 import type { GraphFocus } from './graph/GraphCanvas.js';
 import { GraphOverview } from './graph/GraphOverview.js';
+import {
+  focusAt,
+  focusLabel,
+  impactQuery,
+  markFocus,
+  stepDepth,
+  type FocusTrail,
+  type ImpactFocus,
+  type ImpactSession,
+  type ImpactToggles,
+} from './graph/impact.js';
+import type { ImpactMode } from './graph/ImpactView.js';
 import { GraphModel } from './graph/model.js';
 import type { GraphReview } from './graph/nodes.js';
 import { useAction, KeymapProvider } from './keymap/KeymapProvider.js';
@@ -97,6 +110,10 @@ export function App() {
   );
 }
 
+function sameFocus(a: ImpactFocus, b: ImpactFocus): boolean {
+  return a.path === b.path && a.symbolId === b.symbolId;
+}
+
 function otherPane(pane: Pane): Pane {
   return pane === 'overview' ? 'diff' : 'overview';
 }
@@ -156,11 +173,17 @@ function Workspace({
   const [history, setHistory] = useSharedState<NavigationHistory>('history', EMPTY_HISTORY);
   const [focus, setFocus] = useSharedState<GraphFocus | null>('focus', null);
   const [graphOrder, setGraphOrder] = useSharedState<string[][]>('graphOrder', []);
+  // Impact view: on while a session exists (shared, so a popped-out graph and the main window
+  // agree); re-focus marks tie history entries to impact focuses for N / n.
+  const [impactSession, setImpactSession] = useSharedState<ImpactSession | null>('impact', null);
+  const [focusTrail, setFocusTrail] = useSharedState<FocusTrail>('impactTrail', []);
   usePopOutWindow(POPPED_OUT);
   const [overviewMode, setOverviewMode] = usePersistentState<OverviewMode>('overview', 'graph');
   const [mode, setMode] = usePersistentState<'split' | 'unified'>('diffMode', 'unified');
   const [wrap, setWrap] = usePersistentState('diffWrap', false);
   const [theme, setTheme] = usePersistentState<Theme>('theme', prefersDark() ? 'dark' : 'light');
+  const [impactTypeUses, setImpactTypeUses] = usePersistentState('impactTypeUses', false);
+  const [impactGuesses, setImpactGuesses] = usePersistentState('impactGuesses', false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -220,6 +243,26 @@ function Workspace({
     null;
   const graph = useGraph(overviewMode === 'graph' ? graphChangeSetId : null, revision);
   const model = useMemo(() => (graph.data ? new GraphModel(graph.data.graph) : null), [graph.data]);
+  const impactActive = overviewMode === 'graph' && !!impactSession && !!graphChangeSetId;
+  const impactToggles = useMemo<ImpactToggles>(
+    () => ({ typeUses: impactTypeUses, guesses: impactGuesses }),
+    [impactTypeUses, impactGuesses],
+  );
+  const impactRequest = useMemo(
+    () =>
+      impactActive && impactSession && graphChangeSetId && graph.data
+        ? impactQuery(graphChangeSetId, impactSession, impactToggles)
+        : null,
+    [impactActive, impactSession, graphChangeSetId, graph.data, impactToggles],
+  );
+  // A rebuilt review graph (reload) refetches the impact graph too.
+  const impact = useImpact(impactRequest, graph.data);
+  const impactModel = useMemo(
+    () => (impact.data ? new GraphModel(impact.data.graph) : null),
+    [impact.data],
+  );
+  /** The graph the overview shows: the impact graph while the impact view is open. */
+  const shownModel = impactActive ? impactModel : model;
   // Fit the graph to the view for another comparison, not when a reload replaces it.
   const fitKey = session
     ? `${graphChangeSetId}|${session.comparison.isFullScope ? 'scope' : session.comparison.commits.join(',')}`
@@ -256,22 +299,28 @@ function Workspace({
     [order],
   );
   const inDiff = (ref: FileRef | null) => !!ref && order.some((f) => sameFile(f, ref));
-  // Keep the selection valid when the comparison changes; graph context files are valid too.
+  // Graph files outside the diff (context files, impact cards) are valid selections too.
+  const inGraph = (ref: FileRef) =>
+    ref.changeSetId === graphChangeSetId &&
+    (!!model?.files.has(ref.path) || (impactActive && !!impactModel?.files.has(ref.path)));
+  // Keep the selection valid when the comparison changes.
   const current: Selection | null =
-    selected &&
-    (inDiff(selected) ||
-      (selected.changeSetId === graphChangeSetId && !!model?.files.has(selected.path)))
-      ? selected
-      : firstFile;
+    selected && (inDiff(selected) || inGraph(selected)) ? selected : firstFile;
   const changeSet = changeSets.find((cs) => cs.id === current?.changeSetId) ?? null;
-  const symbol = current?.symbolId && model ? (model.symbol(current.symbolId) ?? null) : null;
+  const symbolModel = shownModel?.files.has(current?.path ?? '') ? shownModel : model;
+  const symbol =
+    current?.symbolId && symbolModel ? (symbolModel.symbol(current.symbolId) ?? null) : null;
   const relations = useMemo<Relations | null>(() => {
-    if (!model || !current || !model.files.has(current.path)) return null;
+    if (!symbolModel || !current || !symbolModel.files.has(current.path)) return null;
     return {
-      calls: relationItems(model, model.callees(current.path, current.symbolId), 'to'),
-      calledBy: relationItems(model, model.callers(current.path, current.symbolId), 'from'),
+      calls: relationItems(symbolModel, symbolModel.callees(current.path, current.symbolId), 'to'),
+      calledBy: relationItems(
+        symbolModel,
+        symbolModel.callers(current.path, current.symbolId),
+        'from',
+      ),
     };
-  }, [model, current]);
+  }, [symbolModel, current]);
 
   // Every change of the selected file goes through here, so it lands in the history (the
   // file shown before, too: it may be the implicit first file). Back / forward do not record.
@@ -313,14 +362,17 @@ function Workspace({
       ),
     [changeSets],
   );
-  const validRef = (ref: FileRef) =>
-    inDiff(ref) || (ref.changeSetId === graphChangeSetId && !!model?.files.has(ref.path));
-  /** Moves through the history without recording a visit. */
+  const validRef = (ref: FileRef) => inDiff(ref) || inGraph(ref);
+  /** Moves through the history without recording a visit; restores a recorded impact focus. */
   const goToVisited = (move: HistoryMove | null) => {
     if (!move) return false;
     setHistory(move.history);
-    setSelectedOnly({ ...move.ref, symbolId: null });
-    if (overviewMode === 'graph') panTo(move.ref.path, null);
+    const recorded = impactActive && impactSession ? focusAt(focusTrail, move.history) : null;
+    setSelectedOnly({ ...move.ref, symbolId: recorded?.symbolId ?? null });
+    if (recorded && impactSession && !sameFocus(recorded, impactSession.focus)) {
+      setImpactSession({ ...impactSession, focus: recorded });
+    }
+    if (overviewMode === 'graph') panTo(move.ref.path, recorded?.symbolId ?? null);
     return true;
   };
   const goBack = () => void goToVisited(back(history, validRef));
@@ -349,6 +401,86 @@ function Workspace({
     goToNextUnreviewed(true);
   };
 
+  // Impact view: entering focuses the selection; re-focusing is a visit (recorded for N / n).
+  const enterImpact = () => {
+    if (!current || current.changeSetId !== graphChangeSetId) return;
+    if (overviewMode !== 'graph') setOverviewMode('graph');
+    const focus = { path: current.path, symbolId: current.symbolId };
+    const visited = visit(history, current);
+    setHistory(visited);
+    setFocusTrail(markFocus(focusTrail, visited, focus));
+    setImpactSession({ focus, up: null, down: null, origin: current });
+  };
+  const leaveImpact = () => {
+    const origin = impactSession?.origin;
+    setImpactSession(null);
+    // A card only the impact graph had is no selection for the review graph.
+    if (origin && current && !inDiff(current) && !model?.files.has(current.path)) {
+      setSelectedOnly(origin);
+    }
+  };
+  const refocus = (path: string, symbolId: string | null) => {
+    if (!impactSession || !graphChangeSetId) return;
+    const next = { changeSetId: graphChangeSetId, path, symbolId };
+    const visited = visit(current ? visit(history, current) : history, next);
+    setHistory(visited);
+    setSelectedOnly(next);
+    setFocusTrail(markFocus(focusTrail, visited, { path, symbolId }));
+    setImpactSession({ ...impactSession, focus: { path, symbolId } });
+  };
+  const impactMeta = impactActive ? (impact.data?.meta ?? null) : null;
+  const changeDepth = (direction: 'up' | 'down', delta: number) => {
+    if (!impactSession) return;
+    const shown = impactSession[direction] ?? impactMeta?.[direction] ?? null;
+    const depth = stepDepth(impactSession[direction], impactMeta?.[direction] ?? null, delta);
+    if (depth !== shown) setImpactSession({ ...impactSession, [direction]: depth });
+  };
+  const impactMode: ImpactMode | null =
+    overviewMode === 'graph' && graphChangeSetId
+      ? {
+          active: impactActive,
+          canEnter: !!current && current.changeSetId === graphChangeSetId,
+          onToggle: () => (impactActive ? leaveImpact() : enterImpact()),
+          state: impact,
+          model: impactModel,
+          label: impactSession
+            ? focusLabel(
+                impactSession.focus.path,
+                impactSession.focus.symbolId
+                  ? (impactModel?.symbol(impactSession.focus.symbolId) ??
+                      model?.symbol(impactSession.focus.symbolId))
+                  : null,
+              )
+            : '',
+          up: impactSession?.up ?? impactMeta?.up ?? null,
+          down: impactSession?.down ?? impactMeta?.down ?? null,
+          toggles: impactToggles,
+          onDepth: changeDepth,
+          onToggleOption: (option) =>
+            option === 'typeUses'
+              ? setImpactTypeUses(!impactTypeUses)
+              : setImpactGuesses(!impactGuesses),
+          onRefocus: refocus,
+        }
+      : null;
+  useAction(
+    'impact.toggle',
+    () => (impactActive ? leaveImpact() : enterImpact()),
+    impactActive || (!!current && current.changeSetId === graphChangeSetId),
+  );
+  useAction('impact.leave', leaveImpact, impactActive);
+  useAction(
+    'impact.refocus',
+    () => {
+      if (current && impactModel?.files.has(current.path)) refocus(current.path, current.symbolId);
+    },
+    impactActive,
+  );
+  useAction('impact.upLess', () => changeDepth('up', -1), impactActive);
+  useAction('impact.upMore', () => changeDepth('up', 1), impactActive);
+  useAction('impact.downLess', () => changeDepth('down', -1), impactActive);
+  useAction('impact.downMore', () => changeDepth('down', 1), impactActive);
+
   useAction('review.nextUnreviewed', () => goToNextUnreviewed(), !!review);
   useAction('review.prevVisited', goBack);
   useAction('review.toggleViewed', toggleViewed, !!currentReview);
@@ -357,7 +489,8 @@ function Workspace({
   useAction('review.finish', () => setOverlay('finish'), commentsAvailable);
   useAction('file.next', () => stepFiles(1));
   useAction('file.prev', () => stepFiles(-1));
-  useAction('overview.open', () => setPane('diff'));
+  // In the impact view Enter re-focuses instead (impact.refocus).
+  useAction('overview.open', () => setPane('diff'), !impactActive);
   useAction('overview.toggleMode', () =>
     setOverviewMode(overviewMode === 'graph' ? 'list' : 'graph'),
   );
@@ -530,6 +663,7 @@ function Workspace({
                   <div className="notice">No changes in this comparison.</div>
                 ) : overviewMode === 'graph' ? (
                   <GraphOverview
+                    impact={impactMode}
                     model={model}
                     loaded={graph.data}
                     stale={graph.stale}
@@ -566,7 +700,9 @@ function Workspace({
                   windowButton={windowButton('detail')}
                   selected={current}
                   symbol={symbol}
-                  symbolStatus={symbol && model ? (model.change(symbol.id)?.status ?? null) : null}
+                  symbolStatus={
+                    symbol && symbolModel ? (symbolModel.change(symbol.id)?.status ?? null) : null
+                  }
                   changeSet={changeSet}
                   inDiff={inDiff(current)}
                   fullScope={fullScope}
@@ -599,7 +735,7 @@ function Workspace({
             </div>
           }
         />
-        <HintBar />
+        <HintBar mode={impactActive ? 'impact' : null} />
         {overlay === 'picker' && session && (
           <CommitPicker
             session={session}
