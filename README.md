@@ -134,7 +134,8 @@ chain; `←` / `→` (or `h` / `l`) follow callers / callees.
 With `layers` configured, each layer's columns are drawn as a tinted, labeled band and its cards
 get a stripe in the layer color (also when viewed and slim); the legend at the top left shows
 the colors in column order. The same color marks the file's dot in the file list and its layer
-chip in the diff header. "Layers" in the legend (or `L`) switches the coloring off and on; the
+chip in the diff header. In the impact view, whose columns are distances rather than layers,
+there are no bands; each card gets a halo in its layer color instead. "Layers" in the legend (or `L`) switches the coloring off and on; the
 choice is remembered, and it is on by default.
 
 The whole head revision is indexed (plus the base side of changed files), read straight from the

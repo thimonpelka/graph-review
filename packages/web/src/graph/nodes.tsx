@@ -104,6 +104,7 @@ export const FileCardNode = memo(function FileCardNode({
     node.category === 'generated' ? 'card--generated' : '',
     card.reviewed ? 'card--reviewed' : '',
     layerColor ? 'card--layered' : '',
+    layerColor && impact ? 'card--haloed' : '',
     impact?.direction === 'focus' ? 'card--focus' : '',
     impact?.passThrough ? 'card--pass' : '',
     selected ? 'is-selected' : '',

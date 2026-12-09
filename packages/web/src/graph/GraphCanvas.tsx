@@ -328,14 +328,15 @@ export function GraphCanvas(props: GraphCanvasProps) {
   const layers = useLayers();
   const bands = useMemo(
     () =>
-      laid && layers.enabled
+      // Impact columns are distances, not layers: cards there carry a layer halo instead.
+      laid && layers.enabled && !impact
         ? layerBands(
             laid.view,
             laid.layout,
             layers.layers.map((l) => l.name),
           )
         : [],
-    [laid, layers],
+    [laid, layers, impact],
   );
   useEffect(() => {
     const order = laid ? visualOrder(laid) : [];

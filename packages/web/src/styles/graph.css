@@ -236,6 +236,13 @@
   pointer-events: none;
 }
 
+/* Impact view: no layer bands (its columns are distances), a halo in the layer color instead. */
+.card--haloed {
+  outline: 8px solid
+    color-mix(in srgb, var(--layer-color) calc(var(--layer-band-tint) * 2), transparent);
+  outline-offset: 0;
+}
+
 .card--layered .card__layer {
   background: color-mix(in srgb, var(--layer-color) var(--layer-chip-tint), transparent);
   color: var(--fg);
