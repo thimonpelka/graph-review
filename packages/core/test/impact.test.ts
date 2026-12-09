@@ -355,6 +355,16 @@ describe('seedsFor', () => {
     expect(result.graph.changes['shop/Db.ts#Db.legacy']?.status).toBe('deleted');
   });
 
+  it('does not follow removed calls downstream', () => {
+    // Checkout.place called the deleted Db.legacy at the base: a removed call, not a callee.
+    const result = impact('shop/Checkout.ts', { down: 1 });
+    expect(result.graph.edges.map((e) => e.id)).not.toContain(
+      edgeId('shop/Checkout.ts#place', 'shop/Db.ts#Db.legacy', 'call'),
+    );
+    expect(distances(result)['shop/Db.ts']).toBeUndefined();
+    expect(result.meta.nodes['shop/Checkout.ts']?.stubs.callees).toBe(0);
+  });
+
   it('knows no unknown file and no symbol of another file', () => {
     expect(seeds('nope.ts')).toBeNull();
     expect(seeds('chain/C.ts', 'chain/D.ts#run')).toBeNull();
@@ -454,17 +464,15 @@ describe('computeImpact', () => {
       'shop/Checkout.ts': 0,
       'shop/IStore.ts': 1,
       'shop/SqlStore.ts': 1,
-      'shop/Db.ts': 1,
     });
     expect(down.meta.nodes['shop/IStore.ts']?.passThrough).toBe(true);
     expect(down.meta.nodes['shop/SqlStore.ts']?.passThrough).toBe(false);
     expect(layout(down)).toEqual([
       'shop/Checkout.ts:flow:0',
-      'shop/Db.ts:flow:1',
       'shop/IStore.ts:flow:1',
       'shop/SqlStore.ts:flow:2',
     ]);
-    expect(distances(impact('shop/Checkout.ts', { down: 2 }))['shop/Db.ts']).toBe(1);
+    expect(distances(impact('shop/Checkout.ts', { down: 2 }))['shop/Db.ts']).toBe(2);
 
     const up = impact('shop/SqlStore.ts', {}, 'shop/SqlStore.ts#SqlStore.save');
     expect(distances(up)).toEqual({

@@ -174,12 +174,17 @@ export function computeImpact(
     (kinds[index.edgeKind(edge)] ?? false) &&
     (options.guesses || index.edgeConfidence(edge) !== GUESS);
   const isTest = (file: number) => index.fileAt(file).category === 'test';
+  // Edges touching a deleted symbol are base-side: calls the change removed. They lead to the
+  // former callers of deleted symbols upstream, but are no longer callees downstream.
+  const deleted = (symbol: number) => index.change(symbol)?.status === 'deleted';
+  const followsDown = (edge: number) =>
+    follows(edge) && !deleted(index.edgeFrom(edge)) && !deleted(index.edgeTo(edge));
 
   const up = traverse(index, seedSymbols, 'up', options.up, follows, (symbol) => {
     const file = index.fileOf(symbol);
     return file !== focus && isTest(file);
   });
-  const down = traverse(index, seedSymbols, 'down', options.down, follows, () => false);
+  const down = traverse(index, seedSymbols, 'down', options.down, followsDown, () => false);
 
   const cards = new Map<number, Card>();
   const collect = (result: PassResult, pass: Pass) => {
@@ -247,7 +252,7 @@ export function computeImpact(
     for (const symbol of symbols) {
       const candidates = pass === 'up' ? index.incoming(symbol) : index.outgoing(symbol);
       for (const edge of candidates) {
-        if (!follows(edge)) continue;
+        if (!(pass === 'up' ? follows(edge) : followsDown(edge))) continue;
         const file = index.fileOf(pass === 'up' ? index.edgeFrom(edge) : index.edgeTo(edge));
         if (file !== own && !shown.has(file)) files.add(file);
       }

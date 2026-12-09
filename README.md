@@ -152,7 +152,8 @@ selected file; `i` again or `Escape` returns to the review graph with its previo
 replaces the graph in the same pane, so it works in the pop-out window too.
 
 - **Focus and seeds.** A changed file starts from its changed symbols (added, modified, deleted;
-  callers of deleted symbols come from the base revision), a selected symbol from just that
+  callers of deleted symbols come from the base revision; calls the change removed are not
+  shown as callees), a selected symbol from just that
   symbol, an unchanged file from all its symbols. A changed file whose hunks hit no symbol uses
   the whole file and says so in a note.
 - **Depth.** Callers and callees have separate depths (the steppers `↑ callers` / `↓ callees` in
