@@ -1,7 +1,6 @@
 {
   "name": "@graph-review/config",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,7 +11,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/.tsbuildinfo"
   ],
   "dependencies": {
     "@graph-review/core": "0.1.0",
@@ -23,5 +23,16 @@
   },
   "devDependencies": {
     "@types/picomatch": "^4.0.3"
+  },
+  "description": "Config loading and matching for graph-review.",
+  "license": "MIT",
+  "author": "Thimon Pelka",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thimonpelka/graph-review.git",
+    "directory": "packages/config"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
