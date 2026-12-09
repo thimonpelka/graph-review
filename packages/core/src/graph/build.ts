@@ -424,7 +424,8 @@ function findSubject(
   return byName ?? null;
 }
 
-function preview(diff: FileDiff, limit: number): PreviewLine[] {
+/** The first `limit` added or deleted lines of a diff, trimmed for display. */
+export function preview(diff: FileDiff, limit: number): PreviewLine[] {
   const lines: PreviewLine[] = [];
   for (const hunk of diff.hunks) {
     for (const line of hunk.lines) {

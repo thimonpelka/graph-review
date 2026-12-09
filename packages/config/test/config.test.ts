@@ -55,6 +55,24 @@ describe('parseConfig', () => {
     expect(() => parseConfig('a: [')).toThrow(/invalid YAML/);
   });
 
+  it('reads the impact block with defaults for missing keys', () => {
+    expect(DEFAULT_CONFIG.impact).toEqual({ upstream: 1, downstream: 1, maxFiles: 150 });
+    expect(parseConfig('impact: { upstream: 3 }').impact).toEqual({
+      upstream: 3,
+      downstream: 1,
+      maxFiles: 150,
+    });
+    expect(parseConfig('impact: { downstream: 2, maxFiles: 40 }').impact).toEqual({
+      upstream: 1,
+      downstream: 2,
+      maxFiles: 40,
+    });
+    expect(() => parseConfig('impact: { upstream: 0 }')).toThrow(/upstream/);
+    expect(() => parseConfig('impact: { downstream: 1.5 }')).toThrow(/downstream/);
+    expect(() => parseConfig('impact: { maxFiles: -1 }')).toThrow(/maxFiles/);
+    expect(() => parseConfig('impact: { depth: 2 }')).toThrow(/depth/);
+  });
+
   it('accepts an optional CSS color per layer', () => {
     const config = parseConfig(`
 layers:

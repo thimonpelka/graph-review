@@ -21,8 +21,10 @@ export {
   bridgeSchema,
   configSchema,
   DEFAULT_CONFIG,
+  impactSchema,
   layerSchema,
   type BridgeConfig,
+  type ImpactConfig,
   type LayerConfig,
   type GraphReviewConfig,
 } from './schema.js';

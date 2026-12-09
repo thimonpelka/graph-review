@@ -4,12 +4,11 @@ import type {
   EdgeConfidence,
   EdgeKind,
   FileNode,
-  Graph,
   SymbolChange,
   SymbolChangeStatus,
 } from '../model/graph.js';
 import { edgeId } from '../model/graph.js';
-import type { CodeSymbol, SymbolId, SymbolKind } from '../model/symbol.js';
+import type { SymbolId, SymbolKind } from '../model/symbol.js';
 
 /** The symbol fields the review UI uses. */
 export interface GraphSymbol {
@@ -34,9 +33,9 @@ export interface ReviewGraph {
 }
 
 /** Index into {@link WireGraph.symbols}, or the full id of a symbol outside the table. */
-type WireRef = number | string;
+export type WireRef = number | string;
 
-type WireSymbol = [
+export type WireSymbol = [
   path: number,
   /** The id without its `<path>` prefix when it has one, else the full id. */
   id: string,
@@ -73,7 +72,8 @@ export interface WireGraph {
   changes: [symbol: number, status: SymbolChangeStatus, additions: number, deletions: number][];
 }
 
-export function encodeGraph(graph: Graph): WireGraph {
+/** Encodes a review `Graph` or any other {@link ReviewGraph}, such as an impact graph. */
+export function encodeGraph(graph: ReviewGraph): WireGraph {
   const paths: string[] = [];
   const pathIndex = new Map<string, number>();
   const pathOf = (path: string) => {
@@ -84,7 +84,7 @@ export function encodeGraph(graph: Graph): WireGraph {
     }
     return index;
   };
-  const symbolList: CodeSymbol[] = Object.values(graph.symbols);
+  const symbolList: GraphSymbol[] = Object.values(graph.symbols);
   const symbolIndex = new Map(symbolList.map((symbol, index) => [symbol.id, index]));
   const ref = (id: SymbolId): WireRef => symbolIndex.get(id) ?? id;
   const indexOf = (id: SymbolId) => {

@@ -21,7 +21,16 @@ export {
   type GraphSymbol,
   type ReviewGraph,
   type WireGraph,
+  type WireRef,
+  type WireSymbol,
 } from './graph-wire.js';
+export type {
+  ImpactDirection,
+  ImpactMeta,
+  ImpactNodeInfo,
+  ImpactQuery,
+  ImpactResponse,
+} from './impact.js';
 
 export interface RepoInfo {
   /** Absolute path of the working tree root. */
