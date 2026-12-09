@@ -10,13 +10,19 @@ const CONTEXT_LABELS = {
   editor: 'comment',
 } as const;
 
-/** Always-visible, context-sensitive key hints (lazygit/htop style). */
-export function HintBar() {
+/**
+ * Always-visible, context-sensitive key hints (lazygit/htop style). `mode` names a view that
+ * changes the keys, e.g. the impact view.
+ */
+export function HintBar({ mode = null }: { mode?: string | null }) {
   const { registry, context } = useKeymap();
   useKeymapVersion();
   return (
     <footer className="hint-bar" aria-label="Keyboard shortcuts">
-      <span className="hint-bar__context">{CONTEXT_LABELS[context]}</span>
+      <span className="hint-bar__context">
+        {CONTEXT_LABELS[context]}
+        {mode && (context === 'overview' || context === 'diff') ? ` · ${mode}` : ''}
+      </span>
       {registry.hints(context).map((hint) => (
         <span
           key={hint.id}
