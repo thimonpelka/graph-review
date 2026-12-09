@@ -37,8 +37,8 @@ This puts the `graphrev` command on your PATH. Check your install with `graphrev
 ### From source
 
 ```sh
-git clone https://github.com/thimonpelka/graph-review.git
-cd graph-review
+git clone https://github.com/thimonpelka/graphrev.git
+cd graphrev
 npm install
 npm run build      # tsc -b for all packages, then the Vite build of the web UI
 npm link           # optional: puts `graphrev` on your PATH (links this checkout)
@@ -325,8 +325,7 @@ Read from the comparison's **base** revision (or `--config <file>`), so a change
 cannot alter its own rules. When the base has no `.graphrev.yml`, the file in the working tree
 is used instead (e.g. one not committed yet); the startup output and a banner say so. All keys are
 optional; an invalid file falls back to the defaults with a warning banner. `graphrev init`
-writes a starting point. The pre-rename `.graph-review.yml` is still read when no `.graphrev.yml`
-is present, so existing configs keep working.
+writes a starting point.
 
 ```yaml
 generated: ['apps/shop-web/generated/**', '**/*.module.scss.d.ts']
@@ -361,10 +360,10 @@ Globs are repo-relative with forward slashes; patterns without `/` match at any 
 
 ## Files, caches and performance
 
-- `~/.graph-review/cache/analysis.sqlite`: per-blob analysis cache (compact form) and a graph cache
+- `~/.graphrev/cache/analysis.sqlite`: per-blob analysis cache (compact form) and a graph cache
   keyed by both revisions, config, file categories and analyzer versions. Entries unused for 30
   days are dropped. Deleting the file is always safe.
-- `~/.graph-review/state.sqlite`: your data, never pruned:
+- `~/.graphrev/state.sqlite`: your data, never pruned:
   - review state (viewed ticks) and unsent comment drafts, per repository and review scope (PR
     number or the comparison as written, so they survive new pushes);
   - UI preferences (theme, diff mode, wrapping, overview mode, ...), global for all repositories.

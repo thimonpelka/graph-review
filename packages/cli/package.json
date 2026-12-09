@@ -12,11 +12,11 @@
     "github",
     "cli"
   ],
-  "homepage": "https://github.com/thimonpelka/graph-review#readme",
-  "bugs": "https://github.com/thimonpelka/graph-review/issues",
+  "homepage": "https://github.com/thimonpelka/graphrev#readme",
+  "bugs": "https://github.com/thimonpelka/graphrev/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thimonpelka/graph-review.git",
+    "url": "git+https://github.com/thimonpelka/graphrev.git",
     "directory": "packages/cli"
   },
   "license": "MIT",
