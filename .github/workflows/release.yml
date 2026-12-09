@@ -3,14 +3,14 @@ name: Release
 # Publishes every package to npm when a version tag is pushed, using npm
 # trusted publishing (OIDC) — no NPM_TOKEN secret, provenance is automatic.
 #
-#   node scripts/version.mjs 0.2.0
-#   git commit -am "Release v0.2.0" && git tag v0.2.0
-#   git push && git push origin v0.2.0
+#   node scripts/version.mjs 0.3.0
+#   git commit -am "Release v0.3.0" && git tag v0.3.0
+#   git push && git push origin v0.3.0
 #
-# One-time setup on npmjs.com: for EACH published package, add a trusted
-# publisher (Settings -> Trusted Publisher) with
+# One-time setup on npmjs.com (already done): for EACH published package, add a
+# trusted publisher (Settings -> Trusted Publisher -> GitHub Actions) with
 #   Organization or user: thimonpelka
-#   Repository:           graph-review
+#   Repository:           graphrev
 #   Workflow filename:    release.yml
 on:
   push:
@@ -43,7 +43,7 @@ jobs:
           TAG="${GITHUB_REF_NAME#v}"
           PKG="$(node -p "require('./packages/cli/package.json').version")"
           if [ "$TAG" != "$PKG" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match graph-review version $PKG. Run scripts/version.mjs before tagging."
+            echo "::error::Tag $GITHUB_REF_NAME does not match graphrev version $PKG. Run scripts/version.mjs before tagging."
             exit 1
           fi
 

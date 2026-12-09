@@ -56,7 +56,9 @@ try {
   for (const dir of dirs) {
     const { name, version, private: isPrivate } = manifest(dir);
     if (isPrivate) continue;
-    if (!dryRun && alreadyPublished(name, version)) {
+    // Applies in dry-run too: `npm publish --dry-run` still contacts the
+    // registry and errors on an already-published version.
+    if (alreadyPublished(name, version)) {
       console.log(`\n=== skipping ${name}@${version} (already published) ===`);
       continue;
     }

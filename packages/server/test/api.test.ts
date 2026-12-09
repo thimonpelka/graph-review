@@ -38,7 +38,7 @@ describe('HTTP API', () => {
     fixture = FixtureRepo.create();
     fixture
       .write(
-        '.graph-review.yml',
+        '.graphrev.yml',
         'tests: ["**/*.check.ts"]\nlayers:\n' +
           '  - { name: core, match: "src/a*.ts", color: "#4c8bf5" }\n' +
           '  - { name: rest, match: "src/**" }\n',
@@ -94,7 +94,7 @@ describe('HTTP API', () => {
       deletions: 2,
     });
     expect(session.config).toEqual({
-      source: `${session.scope.baseSha}:.graph-review.yml`,
+      source: `${session.scope.baseSha}:.graphrev.yml`,
       error: null,
       fallback: false,
       layers: [

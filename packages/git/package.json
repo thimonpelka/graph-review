@@ -1,6 +1,6 @@
 {
   "name": "@graph-review/git",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -15,14 +15,14 @@
     "!dist/.tsbuildinfo"
   ],
   "dependencies": {
-    "@graph-review/core": "0.1.0"
+    "@graph-review/core": "0.2.0"
   },
   "description": "Git layer (comparisons, merge-tree, diffs) for graph-review.",
   "license": "MIT",
   "author": "Thimon Pelka",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thimonpelka/graph-review.git",
+    "url": "git+https://github.com/thimonpelka/graphrev.git",
     "directory": "packages/git"
   },
   "publishConfig": {

@@ -1,8 +1,8 @@
-# graph-review
+# graphrev
 
 Review git changes as a call graph in a local browser UI.
 
-![graph-review showing a pull request of a small shop app as a call graph](docs/images/graph-review-screenshot.png)
+![graphrev showing a pull request of a small shop app as a call graph](docs/images/graph-review-screenshot.png)
 
 _Changed files as cards: entry points (the checkout page) on the left, callees to the right, lines
 from each call site to the symbol it calls (purple: generated API client → C# endpoint), the
@@ -32,30 +32,30 @@ review comments).
 npm install -g graphrev
 ```
 
-This puts the `graph-review` command on your PATH. Check your install with `graph-review --version`.
+This puts the `graphrev` command on your PATH. Check your install with `graphrev --version`.
 
 ### From source
 
 ```sh
-git clone https://github.com/thimonpelka/graph-review.git
-cd graph-review
+git clone https://github.com/thimonpelka/graphrev.git
+cd graphrev
 npm install
 npm run build      # tsc -b for all packages, then the Vite build of the web UI
-npm link           # optional: puts `graph-review` on your PATH (links this checkout)
+npm link           # optional: puts `graphrev` on your PATH (links this checkout)
 ```
 
-Without `npm link`, run `node <checkout>/packages/cli/dist/bin.js` instead of `graph-review`.
+Without `npm link`, run `node <checkout>/packages/cli/dist/bin.js` instead of `graphrev`.
 
 ## Quick start
 
 ```sh
 cd path/to/your/repo
-graph-review init --stdout          # look at a suggested .graph-review.yml
-graph-review init                   # write it (then review and commit it)
-graph-review --pr 42              # review a GitHub pull request
-graph-review --pr 42 --since-last-review
-graph-review --base main --head feature
-graph-review --commits abc123,def456
+graphrev init --stdout          # look at a suggested .graphrev.yml
+graphrev init                   # write it (then review and commit it)
+graphrev --pr 42              # review a GitHub pull request
+graphrev --pr 42 --since-last-review
+graphrev --base main --head feature
+graphrev --commits abc123,def456
 ```
 
 The browser opens on the review UI; press `?` there for all keys. Stop the server with `Ctrl+C`.
@@ -68,7 +68,7 @@ frontend with an OpenAPI client, C# minimal API with use cases, services and sto
 
 ```sh
 node scripts/create-demo-repo.mjs ../graph-review-demo
-graph-review --repo ../graph-review-demo --base main --head feature/place-order
+graphrev --repo ../graph-review-demo --base main --head feature/place-order
 ```
 
 For the [impact view](#impact-view), select `api/UseCases/PlaceOrderUseCase.cs`, press `i` and
@@ -79,10 +79,10 @@ journal; "Type uses" and "Guesses" each add files.
 ## Commands and options
 
 ```
-graph-review [--repo <path>] --pr <number> [--since-last-review]
-graph-review [--repo <path>] --base <ref> [--head <ref>] [--two-dot]
-graph-review [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b> | <a>...<b>
-graph-review init [--repo <path>] [--stdout] [--force]
+graphrev [--repo <path>] --pr <number> [--since-last-review]
+graphrev [--repo <path>] --base <ref> [--head <ref>] [--two-dot]
+graphrev [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b> | <a>...<b>
+graphrev init [--repo <path>] [--stdout] [--force]
 ```
 
 | Option                | Meaning                                                                                                                                                        |
@@ -94,7 +94,7 @@ graph-review init [--repo <path>] [--stdout] [--force]
 | `--head <ref>`        | Head of the comparison (default `HEAD`).                                                                                                                       |
 | `--two-dot`           | Diff `--base` and `--head` directly instead of from their merge base.                                                                                          |
 | `--commits <list>`    | Comma-separated commits (non-contiguous selections are combined), or a range `a..b` / `a...b`.                                                                 |
-| `--config <file>`     | Use this config instead of `.graph-review.yml` at the base revision.                                                                                           |
+| `--config <file>`     | Use this config instead of `.graphrev.yml` at the base revision.                                                                                           |
 | `--remote <name>`     | Remote to fetch missing PR commits from (default `origin`).                                                                                                    |
 | `--port <number>`     | Port to listen on (default: a random free port).                                                                                                               |
 | `--no-github-sync`    | PR mode: keep viewed state local instead of syncing it with GitHub's "Viewed" checkboxes.                                                                      |
@@ -103,10 +103,10 @@ graph-review init [--repo <path>] [--stdout] [--force]
 | `--verbose`           | Log HTTP requests.                                                                                                                                             |
 | `-h`, `--help`        | Help. `-v`, `--version` prints the version.                                                                                                                    |
 
-### `graph-review init`
+### `graphrev init`
 
 Inspects the repository's `HEAD` (read from git's object database, so uncommitted files are
-ignored) and suggests a `.graph-review.yml` with short comments: generated and test patterns that
+ignored) and suggests a `.graphrev.yml` with short comments: generated and test patterns that
 the built-in defaults miss, entry points (route pages, endpoint and controller files), layers in
 call order (page → endpoint → use case → service → store), OpenAPI client bridges and the
 defaults for `collapseThreshold` / `contextDepth`. Only patterns that match files are suggested,
@@ -115,7 +115,7 @@ each with its file count.
 | Option     | Meaning                                                   |
 | ---------- | --------------------------------------------------------- |
 | `--stdout` | Print the suggestion instead of writing the file.         |
-| `--force`  | Overwrite an existing `.graph-review.yml` (else: exit 1). |
+| `--force`  | Overwrite an existing `.graphrev.yml` (else: exit 1). |
 | `--repo`   | Repository to inspect; the file is written at its root.   |
 
 Review the result and commit it: comparisons read the config from their **base** revision, so a
@@ -319,12 +319,12 @@ file that needs review.
 
 Keys never fire while typing in a text field (comment editor, finish-review summary).
 
-## Configuration: `.graph-review.yml`
+## Configuration: `.graphrev.yml`
 
 Read from the comparison's **base** revision (or `--config <file>`), so a change under review
-cannot alter its own rules. When the base has no `.graph-review.yml`, the file in the working tree
+cannot alter its own rules. When the base has no `.graphrev.yml`, the file in the working tree
 is used instead (e.g. one not committed yet); the startup output and a banner say so. All keys are
-optional; an invalid file falls back to the defaults with a warning banner. `graph-review init`
+optional; an invalid file falls back to the defaults with a warning banner. `graphrev init`
 writes a starting point.
 
 ```yaml
@@ -360,10 +360,10 @@ Globs are repo-relative with forward slashes; patterns without `/` match at any 
 
 ## Files, caches and performance
 
-- `~/.graph-review/cache/analysis.sqlite`: per-blob analysis cache (compact form) and a graph cache
+- `~/.graphrev/cache/analysis.sqlite`: per-blob analysis cache (compact form) and a graph cache
   keyed by both revisions, config, file categories and analyzer versions. Entries unused for 30
   days are dropped. Deleting the file is always safe.
-- `~/.graph-review/state.sqlite`: your data, never pruned:
+- `~/.graphrev/state.sqlite`: your data, never pruned:
   - review state (viewed ticks) and unsent comment drafts, per repository and review scope (PR
     number or the comparison as written, so they survive new pushes);
   - UI preferences (theme, diff mode, wrapping, overview mode, ...), global for all repositories.
@@ -375,7 +375,7 @@ Globs are repo-relative with forward slashes; patterns without `/` match at any 
 - `$GRAPH_REVIEW_HOME` replaces `~/.graph-review`.
 - On the first start without `$GRAPH_REVIEW_HOME`, a home directory from before the tool's
   rename is moved to `~/.graph-review` (once, logged) if `~/.graph-review` does not exist yet.
-  Config files from before the rename are not read; rename them to `.graph-review.yml`.
+  (Config file names are handled separately — see [Configuration](#configuration-graphrevyml).)
 
 Indexing, resolution and graph building run in a worker thread (with parser threads below it),
 so the server stays responsive; the worker exits after 15 s idle and returns its memory. Graphs
@@ -408,11 +408,11 @@ npm workspaces, ESM, strict TypeScript with project references. Dependencies poi
 | `@graph-review/store`     | SQLite (`node:sqlite`) with per-feature schema modules: a namespaced, compressed key/value cache, the review-state tables, comment drafts and UI preferences.                                                                              |
 | `@graph-review/analyzers` | tree-sitter host (`web-tree-sitter`, parser worker threads), C# and TypeScript/TSX plugins, Swagger bridge, project indexer with a compact blob-keyed analysis cache.                                                                      |
 | `@graph-review/git`       | git CLI wrapper (no shell, argument arrays), long-lived `cat-file --batch` reader, diff parser, diff hashes, commit listing, patch ids, all comparison modes.                                                                              |
-| `@graph-review/config`    | `.graph-review.yml` zod schema and defaults, loading from the base revision, glob matching, classification, and the `init` suggestion.                                                                                                     |
+| `@graph-review/config`    | `.graphrev.yml` zod schema and defaults, loading from the base revision, glob matching, classification, and the `init` suggestion.                                                                                                     |
 | `@graph-review/github`    | PR metadata via `gh`, GraphQL client (token from `gh auth token`), viewed-state client, threads / pending review / submit / last submitted review, read-only wrapper.                                                                      |
 | `@graph-review/server`    | Fastify app: session = repo + comparison (reload, since-last-review), REST + WebSocket push, compression, static UI; graph service running the graph builder in a worker thread with a result cache.                                       |
 | `@graph-review/web`       | React + Vite UI: top bar and commit picker, call graph (React Flow, ELK layout in a worker) or file list, diff panel, comments, keymap registry with hint bar, pop-out windows synced over `BroadcastChannel`.                             |
-| `graphrev` (cli)          | `graph-review` binary and `init`. Published unscoped; provides the `graph-review` command.                                                                                                                                                  |
+| `graphrev` (cli)          | `graphrev` binary and `init`. Published unscoped; provides the `graphrev` command.                                                                                                                                                  |
 
 Analyzers are plugins (`LanguageAnalyzer`, `BridgeAnalyzer` in `core/src/analyzer`) with plain
 JSON inputs and outputs, so an out-of-process analyzer (e.g. Roslyn over stdio) can implement the

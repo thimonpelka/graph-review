@@ -1,6 +1,6 @@
 {
   "name": "@graph-review/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -32,7 +32,7 @@
   "author": "Thimon Pelka",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thimonpelka/graph-review.git",
+    "url": "git+https://github.com/thimonpelka/graphrev.git",
     "directory": "packages/core"
   },
   "publishConfig": {

@@ -87,7 +87,7 @@ describe('suggestConfig', () => {
 
   it('renders commented YAML that parses as a valid config', () => {
     const yaml = renderConfigSuggestion(suggestion);
-    expect(yaml).toMatch(/^# Suggested by `graph-review init` from 24 files/);
+    expect(yaml).toMatch(/^# Suggested by `graphrev init` from 24 files/);
     expect(yaml).toContain('  - "**/*.module.scss.d.ts"  # 1 file\n');
     expect(yaml).not.toContain('**/Generated/**');
     expect(parseConfig(yaml)).toEqual({

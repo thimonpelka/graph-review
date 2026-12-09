@@ -233,7 +233,7 @@ async function registerUi(app: FastifyInstance, webRoot: string | undefined): Pr
     if (index && existsSync(index)) return reply.sendFile('index.html');
     return reply
       .type('text/plain')
-      .send('graph-review API is running, but the web UI is not built. Run `npm run build`.');
+      .send('graphrev API is running, but the web UI is not built. Run `npm run build`.');
   });
 }
 

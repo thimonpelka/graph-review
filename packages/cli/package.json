@@ -1,6 +1,6 @@
 {
   "name": "graphrev",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Review git changes as a call graph in a local browser UI.",
   "keywords": [
     "git",
@@ -12,11 +12,11 @@
     "github",
     "cli"
   ],
-  "homepage": "https://github.com/thimonpelka/graph-review#readme",
-  "bugs": "https://github.com/thimonpelka/graph-review/issues",
+  "homepage": "https://github.com/thimonpelka/graphrev#readme",
+  "bugs": "https://github.com/thimonpelka/graphrev/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thimonpelka/graph-review.git",
+    "url": "git+https://github.com/thimonpelka/graphrev.git",
     "directory": "packages/cli"
   },
   "license": "MIT",
@@ -27,16 +27,16 @@
     "!dist/.tsbuildinfo"
   ],
   "dependencies": {
-    "@graph-review/config": "0.1.0",
-    "@graph-review/core": "0.1.0",
-    "@graph-review/git": "0.1.0",
-    "@graph-review/server": "0.1.0",
-    "@graph-review/store": "0.1.0",
-    "@graph-review/web": "0.1.0",
+    "@graph-review/config": "0.2.0",
+    "@graph-review/core": "0.2.0",
+    "@graph-review/git": "0.2.0",
+    "@graph-review/server": "0.2.0",
+    "@graph-review/store": "0.2.0",
+    "@graph-review/web": "0.2.0",
     "open": "^11.0.4"
   },
   "bin": {
-    "graph-review": "dist/bin.js"
+    "graphrev": "dist/bin.js"
   },
   "engines": {
     "node": ">=22"

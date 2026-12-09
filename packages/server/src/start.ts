@@ -20,7 +20,7 @@ export interface StartOptions {
   webRoot?: string;
   remote?: string;
   logger?: boolean;
-  /** Local config file instead of `.graph-review.yml` from the base revision. */
+  /** Local config file instead of `.graphrev.yml` from the base revision. */
   configFile?: string;
   /** Sync viewed state with GitHub in PR mode (default true); false keeps it local. */
   githubSync?: boolean;
