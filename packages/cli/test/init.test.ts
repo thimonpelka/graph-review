@@ -38,6 +38,6 @@ describe('runInit', () => {
     expect(readFileSync(target, 'utf8')).toBe('collapseThreshold: 5\n');
 
     await runInit({ repo: fixture.root, stdout: false, force: true });
-    expect(readFileSync(target, 'utf8')).toMatch(/^# Suggested by `graph-review init`/);
+    expect(readFileSync(target, 'utf8')).toMatch(/^# Suggested by `graphrev init`/);
   });
 });

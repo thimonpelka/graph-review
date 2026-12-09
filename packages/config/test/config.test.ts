@@ -188,9 +188,9 @@ describe('loadConfigAtRevision', () => {
 
   beforeAll(async () => {
     fixture = FixtureRepo.create();
-    base = fixture.write('.graph-review.yml', 'collapseThreshold: 7\n').commit('base');
-    head = fixture.write('.graph-review.yml', 'collapseThreshold: 2\n').commit('head');
-    broken = fixture.write('.graph-review.yml', 'collapseThreshold: nope\n').commit('broken');
+    base = fixture.write('.graphrev.yml', 'collapseThreshold: 7\n').commit('base');
+    head = fixture.write('.graphrev.yml', 'collapseThreshold: 2\n').commit('head');
+    broken = fixture.write('.graphrev.yml', 'collapseThreshold: nope\n').commit('broken');
     repo = await GitRepository.open(fixture.root);
   });
 
@@ -202,8 +202,37 @@ describe('loadConfigAtRevision', () => {
   it('reads the config from the requested revision', async () => {
     expect((await loadConfigAtRevision(repo, base)).config.collapseThreshold).toBe(7);
     const loaded = await loadConfigAtRevision(repo, head);
-    expect(loaded).toMatchObject({ source: `${head}:.graph-review.yml`, error: null });
+    expect(loaded).toMatchObject({ source: `${head}:.graphrev.yml`, error: null });
     expect(loaded.config.collapseThreshold).toBe(2);
+  });
+
+  it('reads the pre-rename .graph-review.yml when no .graphrev.yml is present', async () => {
+    const legacyFixture = FixtureRepo.create();
+    const rev = legacyFixture.write('.graph-review.yml', 'collapseThreshold: 5\n').commit('legacy');
+    const legacyRepo = await GitRepository.open(legacyFixture.root);
+    try {
+      const loaded = await loadConfigAtRevision(legacyRepo, rev);
+      expect(loaded).toMatchObject({ source: `${rev}:.graph-review.yml`, error: null });
+      expect(loaded.config.collapseThreshold).toBe(5);
+    } finally {
+      await legacyRepo.dispose();
+      legacyFixture.cleanup();
+    }
+  });
+
+  it('prefers .graphrev.yml over the pre-rename .graph-review.yml', async () => {
+    const bothFixture = FixtureRepo.create();
+    bothFixture.write('.graph-review.yml', 'collapseThreshold: 5\n');
+    const rev = bothFixture.write('.graphrev.yml', 'collapseThreshold: 9\n').commit('both');
+    const bothRepo = await GitRepository.open(bothFixture.root);
+    try {
+      const loaded = await loadConfigAtRevision(bothRepo, rev);
+      expect(loaded).toMatchObject({ source: `${rev}:.graphrev.yml` });
+      expect(loaded.config.collapseThreshold).toBe(9);
+    } finally {
+      await bothRepo.dispose();
+      bothFixture.cleanup();
+    }
   });
 
   it('falls back to defaults when the file is missing or invalid', async () => {
@@ -242,7 +271,7 @@ describe('loadComparisonConfig', () => {
   beforeAll(async () => {
     fixture = FixtureRepo.create();
     without = fixture.write('README.md', 'x\n').commit('no config');
-    committed = fixture.write('.graph-review.yml', 'collapseThreshold: 7\n').commit('config');
+    committed = fixture.write('.graphrev.yml', 'collapseThreshold: 7\n').commit('config');
     repo = await GitRepository.open(fixture.root);
   });
 
@@ -252,23 +281,23 @@ describe('loadComparisonConfig', () => {
   });
 
   it('prefers the config committed at the base revision', async () => {
-    fixture.write('.graph-review.yml', 'collapseThreshold: 2\n');
+    fixture.write('.graphrev.yml', 'collapseThreshold: 2\n');
     expect(await loadComparisonConfig(repo, committed)).toMatchObject({
-      source: `${committed}:.graph-review.yml`,
+      source: `${committed}:.graphrev.yml`,
       fallback: false,
       config: { collapseThreshold: 7 },
     });
   });
 
   it('falls back to the working-tree file when the base has none', async () => {
-    fixture.write('.graph-review.yml', 'collapseThreshold: 2\n');
+    fixture.write('.graphrev.yml', 'collapseThreshold: 2\n');
     expect(await loadComparisonConfig(repo, without)).toMatchObject({
-      source: join(repo.root, '.graph-review.yml'),
+      source: join(repo.root, '.graphrev.yml'),
       error: null,
       fallback: true,
       config: { collapseThreshold: 2 },
     });
-    fixture.write('.graph-review.yml', 'collapseThreshold: nope\n');
+    fixture.write('.graphrev.yml', 'collapseThreshold: nope\n');
     expect(await loadComparisonConfig(repo, without)).toMatchObject({
       fallback: true,
       error: expect.stringMatching(/collapseThreshold/),
@@ -277,7 +306,7 @@ describe('loadComparisonConfig', () => {
   });
 
   it('uses the defaults when neither has one', async () => {
-    rmSync(join(fixture.root, '.graph-review.yml'));
+    rmSync(join(fixture.root, '.graphrev.yml'));
     expect(await loadComparisonConfig(repo, without)).toEqual({
       config: DEFAULT_CONFIG,
       source: null,

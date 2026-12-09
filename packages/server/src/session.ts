@@ -78,7 +78,7 @@ export interface SessionOptions {
   maxBlobBytes: number;
   /** Computes call graphs (in a worker thread when running from the built package). */
   graphs: GraphService;
-  /** Local config file used instead of `.graph-review.yml` at the base revision. */
+  /** Local config file used instead of `.graphrev.yml` at the base revision. */
   configFile?: string;
   /** Holds local review state, drafts and UI preferences; opened with `REVIEW_SCHEMA` and `UI_STATE_SCHEMA`. */
   reviewStore: Store;
@@ -214,7 +214,7 @@ export class ReviewSession {
       version,
       unavailable: this.scope.info.pullRequest
         ? 'Comments are turned off for this session.'
-        : 'Comments need a GitHub pull request: start graph-review with --pr <number>.',
+        : 'Comments need a GitHub pull request: start graphrev with --pr <number>.',
       readOnly: !!this.options.readOnlyGitHub,
       status: null,
       error: null,
@@ -381,7 +381,7 @@ export class ReviewSession {
       throw new BadRequestError(
         pullRequest
           ? 'GitHub access is turned off for this session.'
-          : '"Since my last review" needs a GitHub pull request: start graph-review with --pr <number>.',
+          : '"Since my last review" needs a GitHub pull request: start graphrev with --pr <number>.',
       );
     }
     const { remote } = this.options;

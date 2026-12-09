@@ -36,7 +36,7 @@ Definition of done for every WP: `npm run typecheck`, `npm test`, `npm run lint`
 | Inside the view    | Toolbar shows the focus (`Impact: OrderService.cs › PlaceOrder()`). Click / `j` / `k` select cards; the detail panel shows the diff (changed) or source (unchanged); viewed and comments work as usual. `Enter` or double-click re-focuses on the selected card/symbol; re-focus is recorded in the `N` history. |
 | Depth keys         | `[` / `]` callers depth −/+, `{` / `}` callees depth −/+; plus steppers `↑ callers [1] ±`, `↓ callees [1] ±` in the toolbar.                                                                                                                                                    |
 | Visuals            | Focus card with an accent ring; distance badge (`↑2`, `↓1`) on each card; unchanged cards slim with only their on-path symbols; only traversed edges are drawn.                                                                                                                  |
-| Config             | `impact: { upstream: 1, downstream: 1, maxFiles: 150 }`, all optional, `int().min(1)`; written by `graph-review init`.                                                                                                                                                            |
+| Config             | `impact: { upstream: 1, downstream: 1, maxFiles: 150 }`, all optional, `int().min(1)`; written by `graphrev init`.                                                                                                                                                            |
 
 ## WP1: core traversal (pure)
 

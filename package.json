@@ -19,7 +19,7 @@
     "packages/cli"
   ],
   "bin": {
-    "graph-review": "packages/cli/dist/bin.js"
+    "graphrev": "packages/cli/dist/bin.js"
   },
   "scripts": {
     "build": "tsc -b && npm run build -w @graph-review/web",

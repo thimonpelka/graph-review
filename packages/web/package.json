@@ -1,6 +1,6 @@
 {
   "name": "@graph-review/web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Browser UI; the server serves the built dist/ folder.",
   "exports": {
@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@git-diff-view/react": "^0.1.8",
-    "@graph-review/core": "0.1.0",
+    "@graph-review/core": "0.2.0",
     "@xyflow/react": "^13.0.3",
     "elkjs": "^0.12.2",
     "react": "^19.3.1",

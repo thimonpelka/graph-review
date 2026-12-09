@@ -59,7 +59,7 @@ async function main(): Promise<number | null> {
   // One-time move of the pre-rename home (review state, cache) before any store opens it.
   const migration = migrateLegacyHome();
   if (migration.kind === 'moved') {
-    console.log(`graph-review: moved ${migration.from} to ${migration.to} (renamed tool)`);
+    console.log(`graphrev: moved ${migration.from} to ${migration.to} (renamed tool)`);
   }
   const server = await startServer({
     repoPath: options.repo,
@@ -79,7 +79,7 @@ async function main(): Promise<number | null> {
   }
   const { scope, comparison } = server.session.info();
   const files = comparison.changeSets.reduce((sum, cs) => sum + cs.fileCount, 0);
-  console.log(`graph-review ${version}`);
+  console.log(`graphrev ${version}`);
   console.log(`  ${scope.label}`);
   console.log(
     `  ${comparison.mode}, ${comparison.commits.length} commits, ${files} files (${Date.now() - started} ms)`,

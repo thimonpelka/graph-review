@@ -1,6 +1,6 @@
 {
   "name": "@graph-review/analyzers",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -15,7 +15,7 @@
     "!dist/.tsbuildinfo"
   ],
   "dependencies": {
-    "@graph-review/core": "0.1.0",
+    "@graph-review/core": "0.2.0",
     "@vscode/tree-sitter-wasm": "0.3.1",
     "picomatch": "^4.0.7",
     "web-tree-sitter": "0.27.2"

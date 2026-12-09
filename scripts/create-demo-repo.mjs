@@ -4,7 +4,7 @@
  * TypeScript/React frontend and a C# minimal-API backend.
  *
  *   node scripts/create-demo-repo.mjs <path>
- *   graph-review --repo <path> --base main --head feature/place-order
+ *   graphrev --repo <path> --base main --head feature/place-order
  *
  * `main` holds the shop; `feature/place-order` adds placing an order across the whole stack:
  *
@@ -78,9 +78,9 @@ git('init', '--quiet', '--initial-branch=main');
 git('config', 'core.autocrlf', 'false');
 
 write(
-  '.graph-review.yml',
+  '.graphrev.yml',
   `
-# graph-review configuration: how the call graph presents this repository.
+# graphrev configuration: how the call graph presents this repository.
 generated: ['web/generated/**']
 tests: ['**/*.test.ts', '**/*Tests.cs']
 entryPoints: ['web/app/routes/**/page.tsx', 'api/Endpoints/*Endpoints.cs']
@@ -784,4 +784,4 @@ Demo shop: React frontend in \`web/\`, ASP.NET Core minimal API in \`api/\`.
 commit('Format prices per currency');
 
 console.log(`Demo repository created at ${root}`);
-console.log(`Try: graph-review --repo "${root}" --base main --head feature/place-order`);
+console.log(`Try: graphrev --repo "${root}" --base main --head feature/place-order`);

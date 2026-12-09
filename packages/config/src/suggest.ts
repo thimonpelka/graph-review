@@ -105,7 +105,7 @@ const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 /**
  * Inspects a revision's file list (and the content of likely OpenAPI clients) and suggests
- * `.graph-review.yml` settings. Only patterns that match files of the revision are suggested.
+ * `.graphrev.yml` settings. Only patterns that match files of the revision are suggested.
  */
 export async function suggestConfig(
   files: readonly RepoFile[],
@@ -285,11 +285,11 @@ function list(key: string, intro: string, items: readonly SuggestedPattern[]): s
   return lines;
 }
 
-/** Renders a suggestion as a commented `.graph-review.yml`. */
+/** Renders a suggestion as a commented `.graphrev.yml`. */
 export function renderConfigSuggestion(suggestion: ConfigSuggestion): string {
   const lines = [
-    `# Suggested by \`graph-review init\` from ${plural(suggestion.fileCount, 'file')}. Review it and`,
-    '# commit it: graph-review reads .graph-review.yml from the base revision of each comparison.',
+    `# Suggested by \`graphrev init\` from ${plural(suggestion.fileCount, 'file')}. Review it and`,
+    '# commit it: graphrev reads .graphrev.yml from the base revision of each comparison.',
     '# Counts are files matched when this was generated. All keys are optional.',
     '',
     '# Built-in generated/test patterns (Generated/ dirs in any casing, *.g.cs, lock files,',

@@ -108,7 +108,7 @@ Owns: `store/src/*` (new schema module), `server/src/*` (routes, session), `core
 
 Browser test with Claude in Chrome against cloned repos:
 
-- `jasontaylordev/CleanArchitecture` with a `.graph-review.yml` defining layers (Web →
+- `jasontaylordev/CleanArchitecture` with a `.graphrev.yml` defining layers (Web →
   Application → Domain / Infrastructure): bands, stripes, legend, toggle, file-list dots, diff
   chip, both themes.
 - A larger C#/TypeScript repository and a range with 100+ changed files: navigation (`n`/`N`

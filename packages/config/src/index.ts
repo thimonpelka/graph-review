@@ -10,6 +10,7 @@ export {
 } from './classify.js';
 export {
   CONFIG_FILE,
+  LEGACY_CONFIG_FILE,
   ConfigError,
   loadComparisonConfig,
   loadConfigAtRevision,

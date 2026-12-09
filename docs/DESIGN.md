@@ -8,10 +8,10 @@ This is a long-lived tool, not a prototype: clear package boundaries, typed cont
 ## Usage
 
 ```
-graph-review [--repo <path>] --pr <number>
-graph-review [--repo <path>] --base <ref> --head <ref>
-graph-review [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b>
-graph-review init            # write a suggested .graph-review.yml
+graphrev [--repo <path>] --pr <number>
+graphrev [--repo <path>] --base <ref> --head <ref>
+graphrev [--repo <path>] --commits <sha>[,<sha>...] | <a>..<b>
+graphrev init            # write a suggested .graphrev.yml
 ```
 Starts a local HTTP + WebSocket server on 127.0.0.1 and opens the browser. Never touches the working tree.
 
@@ -31,13 +31,13 @@ Starts a local HTTP + WebSocket server on 127.0.0.1 and opens the browser. Never
 packages/
   core/        domain model (ChangeSet, FileDiff, Symbol, Edge, Graph, ReviewState), analyzer plugin interface, graph building/pruning — pure, no I/O
   git/         ref resolution, diff for every comparison mode, read file-at-revision (git show / cat-file --batch), commit listing
-  config/      .graph-review.yml schema (zod), defaults, loading from base revision
+  config/      .graphrev.yml schema (zod), defaults, loading from base revision
   analyzers/   tree-sitter host + csharp/, typescript/, bridge-swagger/; symbol index cache keyed by blob sha
   github/      PR metadata, viewed-state sync, pending reviews, threads
   store/       SQLite persistence for local review state + caches
   server/      HTTP/WS API, orchestration (session = repo + comparison)
   web/         React UI
-  cli/         `graph-review` entry
+  cli/         `graphrev` entry
 ```
 Dependency direction: `core` ← everything; `server` composes; `web` only talks to `server` via a typed API contract shared from `core` (or a `protocol` module in core).
 
@@ -94,7 +94,7 @@ Merge commits that bring the base branch in are hidden by default.
 - Existing threads shown inline; reply, resolve/unresolve; outdated threads listed per file.
 - Refresh on open, on demand, and every 60 s.
 
-## Config: `.graph-review.yml` (committed in the reviewed repo, read from the **base** revision)
+## Config: `.graphrev.yml` (committed in the reviewed repo, read from the **base** revision)
 
 ```yaml
 generated: ["apps/shop-web/generated/**", "**/*.module.scss.d.ts"]

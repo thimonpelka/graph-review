@@ -1,5 +1,5 @@
 // Development loop: incremental tsc, auto-restarting API server, and Vite with HMR.
-// Usage: npm run dev -- --repo <path> --pr <n>   (any graph-review comparison flags)
+// Usage: npm run dev -- --repo <path> --pr <n>   (any graphrev comparison flags)
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 

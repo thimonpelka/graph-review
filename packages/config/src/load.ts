@@ -5,7 +5,10 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { configSchema, DEFAULT_CONFIG, type GraphReviewConfig } from './schema.js';
 
-export const CONFIG_FILE = '.graph-review.yml';
+export const CONFIG_FILE = '.graphrev.yml';
+/** Pre-rename config name, still read when no `.graphrev.yml` is present. */
+export const LEGACY_CONFIG_FILE = '.graph-review.yml';
+const CONFIG_FILES = [CONFIG_FILE, LEGACY_CONFIG_FILE] as const;
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -21,13 +24,13 @@ export interface LoadedConfig {
   /** Parse/validation problem; defaults are used when set. */
   error: string | null;
   /**
-   * True when the base revision has no `.graph-review.yml` and the uncommitted file in the
+   * True when the base revision has no `.graphrev.yml` and the uncommitted file in the
    * working tree is used instead; `source` is then its path.
    */
   fallback: boolean;
 }
 
-/** Parses and validates `.graph-review.yml` content. An empty document yields the defaults. */
+/** Parses and validates `.graphrev.yml` content. An empty document yields the defaults. */
 export function parseConfig(text: string): GraphReviewConfig {
   let raw: unknown;
   try {
@@ -48,15 +51,19 @@ export async function loadConfigAtRevision(
   repo: GitRepository,
   rev: string,
 ): Promise<LoadedConfig> {
-  const text = await repo.readText(rev, CONFIG_FILE);
-  if (text === null) return { config: DEFAULT_CONFIG, source: null, error: null, fallback: false };
-  return parsed(text, `${rev}:${CONFIG_FILE}`, false);
+  for (const name of CONFIG_FILES) {
+    const text = await repo.readText(rev, name);
+    if (text !== null) return parsed(text, `${rev}:${name}`, false);
+  }
+  return { config: DEFAULT_CONFIG, source: null, error: null, fallback: false };
 }
 
 /**
- * Loads the config of a comparison: `.graph-review.yml` at the base revision or, when the base
+ * Loads the config of a comparison: `.graphrev.yml` at the base revision or, when the base
  * has none, the file in the working tree (e.g. one not committed yet). The fallback is flagged
- * so callers can say that the rules do not come from the repository history.
+ * so callers can say that the rules do not come from the repository history. The pre-rename
+ * `.graph-review.yml` is read when no `.graphrev.yml` is present, at both the revision and the
+ * working tree.
  */
 export async function loadComparisonConfig(
   repo: GitRepository,
@@ -64,9 +71,12 @@ export async function loadComparisonConfig(
 ): Promise<LoadedConfig> {
   const atBase = await loadConfigAtRevision(repo, baseRev);
   if (atBase.source !== null) return atBase;
-  const path = join(repo.root, CONFIG_FILE);
-  const text = await readOptional(path);
-  return text === null ? atBase : parsed(text, path, true);
+  for (const name of CONFIG_FILES) {
+    const path = join(repo.root, name);
+    const text = await readOptional(path);
+    if (text !== null) return parsed(text, path, true);
+  }
+  return atBase;
 }
 
 /** Loads a local config file (e.g. `--config`), overriding the one in the repository. */
