@@ -1,9 +1,7 @@
 /**
- * TEMPORARY fixture of `GET /api/impact` (M7 WP3), used by the web tests and, while
- * `USE_IMPACT_FIXTURE` in `useImpact.ts` is on, instead of the server. All paths are invented.
+ * Fixture response of `GET /api/impact` for the web model tests. All paths are invented.
  *
- * The graph is static: a query only changes the echoed focus, depths and toggles, so re-focusing
- * moves the accent ring but not the badges. The real endpoint (WP2) replaces it in WP4.
+ * The graph is static: a query only changes the echoed focus, depths and toggles.
  */
 import type { FileNode, GraphSymbol, ReviewGraph, SymbolKind } from '@graph-review/core';
 import {

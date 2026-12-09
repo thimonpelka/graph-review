@@ -1,13 +1,11 @@
 import { decodeGraph } from '@graph-review/core/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  FIXTURE_CHANGE_SET,
   FIXTURE_META,
   FIXTURE_PATHS as P,
   FIXTURE_SYMBOLS as S,
   impactFixtureResponse,
-} from '../src/api/impact-fixture.js';
-import { fetchImpact } from '../src/api/useImpact.js';
+} from './impact-fixture.js';
 import {
   clampDepth,
   distanceBadge,
@@ -148,24 +146,6 @@ describe('impact depths and query', () => {
     expect(queryKey(withDepths)).not.toBe(
       queryKey(impactQuery('cs', { focus, up: 3, down: 1 }, toggles)),
     );
-  });
-
-  it('answers from the fixture while the switch is on, echoing the query', async () => {
-    vi.useFakeTimers();
-    const pending = fetchImpact({
-      changeSet: FIXTURE_CHANGE_SET,
-      path: P.handler,
-      up: '3',
-      typeUses: 'true',
-    });
-    await vi.runAllTimersAsync();
-    const response = await pending;
-    vi.useRealTimers();
-    expect(response.impact.focus).toEqual({ path: P.handler, symbolId: null });
-    expect(response.impact.up).toBe(3);
-    expect(response.impact.down).toBe(FIXTURE_META.down);
-    expect(response.impact.typeUses).toBe(true);
-    expect(response.impact.guesses).toBe(false);
   });
 });
 

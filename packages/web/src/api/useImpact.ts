@@ -1,6 +1,5 @@
 import {
   decodeGraph,
-  type ApiError,
   type ImpactMeta,
   type ImpactQuery,
   type ImpactResponse,
@@ -8,32 +7,14 @@ import {
 } from '@graph-review/core/protocol';
 import { useEffect, useState } from 'react';
 import { queryKey } from '../graph/impact.js';
-import { ApiRequestError } from './client.js';
-import { impactFixtureResponse } from './impact-fixture.js';
+import { api } from './client.js';
 
 /**
- * TEMPORARY (M7 WP3): answer impact queries from `impact-fixture.ts` instead of the server
- * until WP4 wires the real `GET /api/impact` (built in WP2). WP4: delete this switch, its branch
- * in {@link fetchImpact} and the fixture import, and call `api('GET /api/impact', { query })`
- * once the endpoint is declared in the protocol's `ApiEndpoints`.
+ * `GET /api/impact`. The server waits while the review graph builds; it answers 400 for a bad
+ * depth and 404 for an unknown path or symbol, both with a readable `message`.
  */
-export const USE_IMPACT_FIXTURE = true;
-
-/** `GET /api/impact` (same error convention as the typed `api` client). */
-export async function fetchImpact(query: ImpactQuery): Promise<ImpactResponse> {
-  if (USE_IMPACT_FIXTURE) {
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    return impactFixtureResponse(query);
-  }
-  const response = await fetch(
-    `/api/impact?${new URLSearchParams(query as unknown as Record<string, string>)}`,
-  );
-  const payload: unknown = await response.json();
-  if (!response.ok) {
-    const error = payload as ApiError;
-    throw new ApiRequestError(error.message, response.status, error.error);
-  }
-  return payload as ImpactResponse;
+export function fetchImpact(query: ImpactQuery): Promise<ImpactResponse> {
+  return api('GET /api/impact', { query });
 }
 
 export interface LoadedImpact {

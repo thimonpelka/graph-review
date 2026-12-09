@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAction } from '../keymap/KeymapProvider.js';
 import { layerStyle, useLayers, type LayerHighlight } from '../lib/layers.js';
 import { layerBands, type LayerBand } from './bands.js';
-import { shouldApplyFocus } from './focus.js';
+import { fitStep, fittingViewport, shouldApplyFocus, type Box } from './focus.js';
 import { layoutGraph, type Layout } from './layout.js';
 import {
   cardOf,
@@ -289,19 +289,33 @@ export function GraphCanvas(props: GraphCanvasProps) {
 
   useEffect(() => {
     if (!laid || nodes.length === 0) return;
-    // A reloaded graph keeps the viewport unless none of its cards would be visible.
-    if (fitted.current === fitKey && anyCardVisible(laid, flow.getViewport(), containerRef.current))
-      return;
-    const remembered = fitted.current !== fitKey ? viewportMemory?.get(fitKey) : null;
-    if (remembered) {
+    const remembered = viewportMemory?.get(fitKey) ?? null;
+    const step = fitStep({
+      fitted: fitted.current,
+      fitKey,
+      laidView: laid.view,
+      currentView: view,
+      cardsVisible: () => anyCardVisible(laid, flow.getViewport(), containerRef.current),
+      remembered: !!remembered,
+    });
+    if (step === 'wait' || step === 'keep') return;
+    if (step === 'restore' && remembered) {
       fitted.current = fitKey;
       void flow.setViewport(remembered);
       return;
     }
-    fitted.current = fitKey;
-    const frame = requestAnimationFrame(() => void flow.fitView({ padding: 0.06, maxZoom: 1 }));
+    // The impact view swaps whole graphs: fit to the layout's own bounds. `fitView` waits for
+    // React Flow to measure nodes, and cards outside the viewport are never rendered (measured).
+    const fit = impact ? fittingViewport(layoutBoxes(laid), containerRef.current, 0.06) : null;
+    // Marked fitted only once the fit ran: the nodes rebuilt for this layout re-run the effect,
+    // which cancels this frame and must schedule the fit again.
+    const frame = requestAnimationFrame(() => {
+      fitted.current = fitKey;
+      if (fit) void flow.setViewport(fit);
+      else void flow.fitView({ padding: 0.06, maxZoom: 1 });
+    });
     return () => cancelAnimationFrame(frame);
-  }, [laid, fitKey, nodes.length, flow, viewportMemory]);
+  }, [laid, view, fitKey, nodes.length, flow, viewportMemory, impact]);
 
   // Remember the viewport when the canvas goes away (e.g. replaced by the impact view).
   useEffect(() => {
@@ -485,9 +499,20 @@ function visualOrder({ view, layout }: Laid): string[] {
     .map((c) => c.id);
 }
 
+/** Top-level boxes of a layout in flow coordinates: group frames and ungrouped cards. */
+function layoutBoxes({ view, layout }: Laid): Box[] {
+  return [
+    ...layout.frames,
+    ...view.cards.flatMap((card) => {
+      const position = layout.parents.has(card.id) ? undefined : layout.positions.get(card.id);
+      return position ? [{ ...position, width: card.width, height: card.height }] : [];
+    }),
+  ];
+}
+
 /** Whether a flow card or group frame intersects the visible part of the canvas. */
 function anyCardVisible(
-  { view, layout }: Laid,
+  laid: Laid,
   viewport: { x: number; y: number; zoom: number },
   container: HTMLElement | null,
 ): boolean {
@@ -496,14 +521,7 @@ function anyCardVisible(
   const top = -viewport.y / viewport.zoom;
   const right = left + container.clientWidth / viewport.zoom;
   const bottom = top + container.clientHeight / viewport.zoom;
-  const boxes = [
-    ...layout.frames,
-    ...view.cards.flatMap((card) => {
-      const position = layout.parents.has(card.id) ? undefined : layout.positions.get(card.id);
-      return position ? [{ ...position, width: card.width, height: card.height }] : [];
-    }),
-  ];
-  return boxes.some(
+  return layoutBoxes(laid).some(
     (box) =>
       box.x < right && box.x + box.width > left && box.y < bottom && box.y + box.height > top,
   );
