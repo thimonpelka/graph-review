@@ -10,6 +10,7 @@ import type {
 } from '../model/comparison.js';
 import type { FileCategory, FileDiff, FileDiffSummary } from '../model/diff.js';
 import type { WireGraph } from './graph-wire.js';
+import type { ImpactQuery, ImpactResponse } from './impact.js';
 import type { FileReviewStatus } from '../review/index.js';
 import type { LineAnchor, RepositoryRef, ReviewThread, ReviewVerdict } from '../comments/index.js';
 
@@ -508,6 +509,12 @@ export interface ApiEndpoints {
   'DELETE /api/drafts': { query: DeleteDraftQuery; body: undefined; response: OkResponse };
   'GET /api/preferences': { query: undefined; body: undefined; response: PreferencesResponse };
   'PUT /api/preferences': { query: undefined; body: PutPreferenceRequest; response: OkResponse };
+  /**
+   * The impact view of a file (or one symbol of it): its callers and callees across the head
+   * revision. Waits for the change set's graph like `GET /api/graph`. 400 for invalid depths
+   * (integers ≥ 1; absent = config defaults), 404 for an unknown change set, path or symbol.
+   */
+  'GET /api/impact': { query: ImpactQuery; body: undefined; response: ImpactResponse };
 }
 
 export type ApiRoute = keyof ApiEndpoints;

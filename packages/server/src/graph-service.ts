@@ -7,14 +7,19 @@ import {
   createDefaultAnalyzers,
   ProjectIndexer,
 } from '@graph-review/analyzers';
-import type { GraphPhase, GraphResponse } from '@graph-review/core';
+import type { GraphPhase, GraphResponse, WireImpactIndex } from '@graph-review/core';
 import { GitRepository } from '@graph-review/git';
 import { Store, type CacheTable } from '@graph-review/store';
-import { GraphBuilder, type GraphJob, type GraphRunOptions } from './graph.js';
+import { GraphBuilder, type GraphBuild, type GraphJob, type GraphRunOptions } from './graph.js';
 
 /** Computes call graphs; implementations run on the calling thread or in a worker thread. */
 export interface GraphService {
   build(job: GraphJob, options: GraphRunOptions): Promise<GraphResponse>;
+  /**
+   * The repo-wide impact index of a job's head revision, stored by its graph build: read from
+   * the graph cache, or rebuilt (with the graph) when the cache does not have it.
+   */
+  impactIndex(job: GraphJob, options: GraphRunOptions): Promise<WireImpactIndex>;
   dispose(): Promise<void>;
 }
 
@@ -27,7 +32,9 @@ export interface GraphServiceOptions {
 }
 
 /** Bump whenever graph building or the wire form changes, so cached graphs are recomputed. */
-const GRAPH_FORMAT = 1;
+const GRAPH_FORMAT = 2;
+/** Suffix of the cache key of a graph's impact index (`<graph key>:impact`). */
+const IMPACT_SUFFIX = ':impact';
 /** Cache entries unused for this long are dropped when the service opens. */
 const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -70,18 +77,42 @@ export class LocalGraphService implements GraphService {
     if (hit) {
       return { ...hit, changeSetId: job.changeSet.id, stats: { ...hit.stats, cached: true } };
     }
-    const response = await this.builder.build(job, options);
-    if (key) this.cache?.set(key, response);
-    return response;
+    return (await this.compute(job, key, options)).response;
+  }
+
+  async impactIndex(job: GraphJob, options: GraphRunOptions): Promise<WireImpactIndex> {
+    const key = this.cache ? this.cacheKey(job) : null;
+    const hit = key ? this.cache?.get<WireImpactIndex>(key + IMPACT_SUFFIX) : undefined;
+    if (hit) return hit;
+    return (await this.compute(job, key, options)).impact;
+  }
+
+  private async compute(
+    job: GraphJob,
+    key: string | null,
+    options: GraphRunOptions,
+  ): Promise<GraphBuild> {
+    const built = await this.builder.build(job, options);
+    if (key) {
+      this.cache?.setMany([
+        [key, built.response],
+        [key + IMPACT_SUFFIX, built.impact],
+      ]);
+    }
+    return built;
   }
 
   dispose(): Promise<void> {
     return this.release();
   }
 
-  /** The graph is a function of both revisions, the config, the categories and the analyzers. */
+  /**
+   * The graph is a function of both revisions, the config, the categories and the analyzers.
+   * The `impact` block only sets defaults of the impact traversal, which runs per request.
+   */
   private cacheKey(job: GraphJob): string {
-    const { changeSet, config, categories } = job;
+    const { changeSet, categories } = job;
+    const config = { ...job.config, impact: undefined };
     return createHash('sha256')
       .update(
         JSON.stringify([
@@ -97,14 +128,17 @@ export class LocalGraphService implements GraphService {
   }
 }
 
+/** What a job request asks for: the graph, or the impact index stored with it. */
+type JobType = 'build' | 'impact';
+
 type ToWorker =
-  | { type: 'build'; id: number; job: GraphJob }
+  | { type: JobType; id: number; job: GraphJob }
   | { type: 'cancel'; id: number }
   | { type: 'dispose' };
 
 type FromWorker =
   | { type: 'progress'; id: number; phase: GraphPhase; done: number; total: number }
-  | { type: 'done'; id: number; response: GraphResponse }
+  | { type: 'done'; id: number; result: GraphResponse | WireImpactIndex }
   | { type: 'failed'; id: number; message: string; aborted: boolean };
 
 /** An idle graph worker exits after this long, returning its memory. */
@@ -127,7 +161,7 @@ export function serveGraphJobs(port: MessagePort, service: GraphService): void {
       void service.dispose().finally(() => port.close());
       return;
     }
-    const { id, job } = message;
+    const { id, job, type } = message;
     const controller = new AbortController();
     running.set(id, controller);
     let lastPhase: GraphPhase | null = null;
@@ -139,10 +173,10 @@ export function serveGraphJobs(port: MessagePort, service: GraphService): void {
       lastPost = now;
       post({ type: 'progress', id, phase, done, total });
     };
-    service
-      .build(job, { signal: controller.signal, onProgress })
+    const options = { signal: controller.signal, onProgress };
+    (type === 'impact' ? service.impactIndex(job, options) : service.build(job, options))
       .then(
-        (response) => post({ type: 'done', id, response }),
+        (result) => post({ type: 'done', id, result }),
         (error: unknown) =>
           post({
             type: 'failed',
@@ -157,7 +191,7 @@ export function serveGraphJobs(port: MessagePort, service: GraphService): void {
 
 interface PendingBuild {
   options: GraphRunOptions;
-  resolve(response: GraphResponse): void;
+  resolve(result: GraphResponse | WireImpactIndex): void;
   reject(error: unknown): void;
 }
 
@@ -184,12 +218,24 @@ class WorkerGraphService implements GraphService {
   }
 
   build(job: GraphJob, options: GraphRunOptions): Promise<GraphResponse> {
+    return this.run<GraphResponse>('build', job, options);
+  }
+
+  impactIndex(job: GraphJob, options: GraphRunOptions): Promise<WireImpactIndex> {
+    return this.run<WireImpactIndex>('impact', job, options);
+  }
+
+  private run<T extends GraphResponse | WireImpactIndex>(
+    type: JobType,
+    job: GraphJob,
+    options: GraphRunOptions,
+  ): Promise<T> {
     if (this.disposed) return Promise.reject(new Error('graph service disposed'));
     options.signal.throwIfAborted();
     clearTimeout(this.idleTimer);
     const worker = (this.worker ??= this.spawn());
     const id = this.nextId++;
-    return new Promise<GraphResponse>((resolve, reject) => {
+    return new Promise<T>((resolve, reject) => {
       const cancel = () => worker.postMessage({ type: 'cancel', id } satisfies ToWorker);
       options.signal.addEventListener('abort', cancel, { once: true });
       const settle = () => {
@@ -199,16 +245,16 @@ class WorkerGraphService implements GraphService {
       };
       this.pending.set(id, {
         options,
-        resolve: (response) => {
+        resolve: (result) => {
           settle();
-          resolve(response);
+          resolve(result as T);
         },
         reject: (error) => {
           settle();
           reject(error);
         },
       });
-      worker.postMessage({ type: 'build', id, job } satisfies ToWorker);
+      worker.postMessage({ type, id, job } satisfies ToWorker);
     });
   }
 
@@ -247,7 +293,7 @@ class WorkerGraphService implements GraphService {
       if (message.type === 'progress') {
         build.options.onProgress(message.phase, message.done, message.total);
       } else if (message.type === 'done') {
-        build.resolve(message.response);
+        build.resolve(message.result);
       } else {
         build.reject(message.aborted ? build.options.signal.reason : new Error(message.message));
       }
