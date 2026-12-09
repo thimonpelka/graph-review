@@ -348,6 +348,9 @@ export function renderConfigSuggestion(suggestion: ConfigSuggestion): string {
     '# Longest chain of unchanged files on a call path between changed files that is shown.',
     'contextDepth: 6',
     '',
+    '# Impact view (key i): default callers / callees depth (at least 1) and the most file cards.',
+    'impact: { upstream: 1, downstream: 1, maxFiles: 150 }',
+    '',
   );
   return lines.join('\n');
 }

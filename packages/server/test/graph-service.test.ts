@@ -1,10 +1,11 @@
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
-import type { GraphResponse } from '@graph-review/core';
+import type { GraphResponse, WireImpactIndex } from '@graph-review/core';
 import { serveGraphJobs, type GraphJob, type GraphService } from '@graph-review/server';
 import { describe, expect, it } from 'vitest';
 
 const job = { changeSet: { id: 'all' } } as GraphJob;
 const response = { changeSetId: 'all' } as GraphResponse;
+const impact = { format: 1, paths: ['a.ts'] } as WireImpactIndex;
 
 class FakeService implements GraphService {
   disposed = false;
@@ -16,6 +17,9 @@ class FakeService implements GraphService {
       );
     }
     return response;
+  }
+  async impactIndex() {
+    return impact;
   }
   async dispose() {
     this.disposed = true;
@@ -47,7 +51,15 @@ describe('graph worker protocol', () => {
     expect(progress[0]).toMatchObject({ id: 1, phase: 'parsing', done: 0, total: 500 });
     expect(progress.at(-1)).toMatchObject({ done: 500 });
     expect(progress.length).toBeLessThan(10);
-    expect(messages.at(-1)).toEqual({ type: 'done', id: 1, response });
+    expect(messages.at(-1)).toEqual({ type: 'done', id: 1, result: response });
+    close();
+  });
+
+  it('answers impact index requests', async () => {
+    const { port, messages, until, close } = connect();
+    port.postMessage({ type: 'impact', id: 3, job });
+    await until(() => messages.some((m) => m.type === 'done'));
+    expect(messages).toEqual([{ type: 'done', id: 3, result: impact }]);
     close();
   });
 

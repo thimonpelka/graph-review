@@ -23,6 +23,7 @@ import type {
   UpdateCommentRequest,
 } from '@graph-review/core';
 import { z } from 'zod';
+import type { ImpactRequest } from './impact.js';
 
 const revision = z
   .string()
@@ -64,6 +65,28 @@ export const fileDiffQuerySchema: z.ZodType<FileDiffQuery> = z.object({
 export const blobQuerySchema: z.ZodType<BlobQuery> = z.object({ rev: revision, path: repoPath });
 
 export const graphQuerySchema: z.ZodType<GraphQuery> = z.object({ changeSet: z.string().min(1) });
+
+/** A depth of the impact view: an integer ≥ 1 in the query string; absent = config default. */
+const impactDepth = z.coerce.number().int().min(1).optional();
+const queryFlag = z
+  .enum(['true', 'false'])
+  .optional()
+  .transform((value) => value === 'true');
+
+export const impactQuerySchema: z.ZodType<ImpactRequest> = z.object({
+  changeSet: z.string().min(1),
+  path: repoPath,
+  symbol: z
+    .string()
+    .min(1)
+    .max(8192)
+    .optional()
+    .transform((value) => value ?? null),
+  up: impactDepth,
+  down: impactDepth,
+  typeUses: queryFlag,
+  guesses: queryFlag,
+});
 
 export const setViewedSchema: z.ZodType<SetViewedRequest> = z.object({
   changeSet: z.string().min(1),

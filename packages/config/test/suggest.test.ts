@@ -105,6 +105,7 @@ describe('suggestConfig', () => {
       bridges: [{ kind: 'swagger', client: 'web/generated/api/*.ts' }],
       collapseThreshold: 3,
       contextDepth: 6,
+      impact: { upstream: 1, downstream: 1, maxFiles: 150 },
     });
   });
 

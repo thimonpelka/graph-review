@@ -9,6 +9,7 @@ import type {
   SymbolChange,
   SymbolId,
 } from '@graph-review/core';
+import type { ImpactMeta, ImpactNodeInfo } from '@graph-review/core/protocol';
 
 /** Card geometry; the CSS uses the same values so layout and rendering agree. */
 export const CARD = {
@@ -23,11 +24,15 @@ export const CARD = {
   collapsedHeight: 64,
   /** Reviewed cards shrink to their title line. */
   reviewedHeight: 30,
+  /** Impact view: pass-through cards (interfaces, generated files) are narrower. */
+  passThroughWidth: 220,
 } as const;
 
 const HIDDEN_KINDS = new Set(['module', 'namespace']);
 /** Unchanged rows listed per card for connections; the rest wait behind the expand toggle. */
 const MAX_LINKED_ROWS = 8;
+/** Impact view: on-path rows listed per card before the expand toggle. */
+const MAX_IMPACT_ROWS = 12;
 const CONFIDENCE_RANK: Record<EdgeConfidence, number> = { exact: 0, likely: 1, guess: 2 };
 
 export type EdgeStyle = 'flow' | 'bridge' | 'weak' | 'test';
@@ -49,6 +54,8 @@ export interface FileCard {
   expanded: boolean;
   /** Viewed: drawn as a slim, dimmed header whose edges attach to the header. */
   reviewed: boolean;
+  /** Impact view: the card's distance, direction, stubs...; null in the review graph. */
+  impact?: ImpactNodeInfo | null;
   width: number;
   height: number;
 }
@@ -85,6 +92,8 @@ export interface ViewState {
   expandedFiles: ReadonlySet<string>;
   /** Paths of viewed files. */
   reviewed: ReadonlySet<string>;
+  /** Impact view: metadata of the impact graph shown; absent / null for the review graph. */
+  impact?: ImpactMeta | null;
 }
 
 export const HEADER_HANDLE = 'card';
@@ -237,7 +246,8 @@ export function viewGraph(model: GraphModel, state: ViewState): GraphView {
       });
       continue;
     }
-    if (node.changed && state.reviewed.has(node.id)) {
+    const impact = state.impact?.nodes[node.id] ?? null;
+    if (node.changed && state.reviewed.has(node.id) && impact?.direction !== 'focus') {
       shownRows.set(node.id, new Set());
       cards.push({
         kind: 'file',
@@ -247,7 +257,8 @@ export function viewGraph(model: GraphModel, state: ViewState): GraphView {
         hiddenRows: 0,
         expanded: false,
         reviewed: true,
-        width: CARD.width,
+        impact,
+        width: impact?.passThrough ? CARD.passThroughWidth : CARD.width,
         height: CARD.reviewedHeight,
       });
       continue;
@@ -256,13 +267,17 @@ export function viewGraph(model: GraphModel, state: ViewState): GraphView {
     const candidates = node.symbolIds
       .map((id) => model.symbol(id))
       .filter((s): s is GraphSymbol => !!s && !HIDDEN_KINDS.has(s.kind));
-    const linked = new Set(
-      candidates
-        .filter((s) => !model.change(s.id) && onPath.has(s.id))
-        .sort((a, b) => (onPath.get(b.id) ?? 0) - (onPath.get(a.id) ?? 0))
-        .slice(0, MAX_LINKED_ROWS)
-        .map((s) => s.id),
-    );
+    // The impact view lists the symbols its traversal reached (in source order); the review
+    // graph the unchanged symbols with the most connections.
+    const linked = impact
+      ? new Set(impact.symbols.filter((id) => !model.change(id)).slice(0, MAX_IMPACT_ROWS))
+      : new Set(
+          candidates
+            .filter((s) => !model.change(s.id) && onPath.has(s.id))
+            .sort((a, b) => (onPath.get(b.id) ?? 0) - (onPath.get(a.id) ?? 0))
+            .slice(0, MAX_LINKED_ROWS)
+            .map((s) => s.id),
+        );
     const listed = candidates.filter((s) => expanded || model.change(s.id) || linked.has(s.id));
     const listedIds = new Set(listed.map((s) => s.id));
     const rows = listed.map((symbol) => ({
@@ -271,11 +286,13 @@ export function viewGraph(model: GraphModel, state: ViewState): GraphView {
       depth: depthAmong(model, symbol, listedIds),
     }));
     shownRows.set(node.id, listedIds);
-    const preview = Math.min(node.preview.length, CARD.previewLines);
+    const passThrough = !!impact?.passThrough;
+    const preview = passThrough ? 0 : Math.min(node.preview.length, CARD.previewLines);
     const height =
       CARD.header +
       rows.length * CARD.row +
       (candidates.length > listed.length || expanded ? CARD.row : 0) +
+      (impact && hasStubs(impact) ? CARD.row : 0) +
       (preview > 0 ? CARD.previewPadding + preview * CARD.previewLine : 0) +
       CARD.footer;
     cards.push({
@@ -286,7 +303,8 @@ export function viewGraph(model: GraphModel, state: ViewState): GraphView {
       hiddenRows: candidates.length - listed.length,
       expanded,
       reviewed: false,
-      width: CARD.width,
+      impact,
+      width: passThrough ? CARD.passThroughWidth : CARD.width,
       height,
     });
   }
@@ -353,6 +371,11 @@ export function viewGraph(model: GraphModel, state: ViewState): GraphView {
     }
   }
   return { cards, edges: [...views.values()] };
+}
+
+/** Whether an impact card shows a "+N more callers / callees" row. */
+export function hasStubs(info: ImpactNodeInfo): boolean {
+  return info.stubs.callers > 0 || info.stubs.callees > 0;
 }
 
 function styleRank(style: EdgeStyle): number {

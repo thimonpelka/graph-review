@@ -10,10 +10,16 @@
  *
  *   checkout/page.tsx -> useCheckout.ts -> api/orders.ts -> generated/api.ts (openapi client)
  *     -> OrdersEndpoints.cs -> PlaceOrderUseCase.cs -> IOrderService.cs / OrderService.cs
- *     (DI-registered) -> OrderStore.cs, InventoryService.cs
+ *     (DI-registered) -> OrderStore.cs -> OrderJournal.cs, InventoryService.cs
  *
  * plus an unchanged component between the page and a changed helper (shown as context), tests,
  * an unconnected generated file, a non-code file and a deleted file.
+ *
+ * Impact view (`i`): focus `PlaceOrderUseCase.cs` and raise both depths to 3 to see every rule:
+ * callers through the generated client (free hop) up to `useCheckout.ts`, the test in the Tests
+ * group, callees through `IOrderService.cs` (free implement hop) down to `OrderJournal.cs`; with
+ * "Type uses" also `Program.cs` and the users of the request records, with "Guesses" the
+ * ambiguous `TotalCents()` extension method that `OrderService.PlaceAsync` calls.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -84,11 +90,13 @@ layers:
   - { name: endpoint, match: 'api/Endpoints/**' }
   - { name: usecase, match: 'api/UseCases/**' }
   - { name: service, match: 'api/Services/**' }
-  - { name: store, match: 'api/Stores/**' }
+  - { name: store, match: ['api/Stores/**', 'api/Pricing/**'] }
 bridges:
   - { kind: swagger, client: 'web/generated/api.ts' }
 collapseThreshold: 3
 contextDepth: 6
+# Impact view: default callers / callees depth and the card budget.
+impact: { upstream: 1, downstream: 1, maxFiles: 150 }
 `,
 );
 
@@ -377,6 +385,21 @@ public sealed class LegacyOrderCache
 );
 
 write(
+  'api/Pricing/CartPricing.cs',
+  `
+namespace Acme.Shop.Api.Pricing;
+
+public sealed record CartLine(string Sku, int Count, long UnitCents);
+
+public static class CartPricing
+{
+    public static long TotalCents(this IEnumerable<CartLine> lines) =>
+        lines.Sum(line => line.Count * line.UnitCents);
+}
+`,
+);
+
+write(
   'api/Models/OrderDto.cs',
   `
 namespace Acme.Shop.Api.Models;
@@ -442,6 +465,7 @@ write(
   'api/Services/OrderService.cs',
   `
 using Acme.Shop.Api.Models;
+using Acme.Shop.Api.Pricing;
 using Acme.Shop.Api.Stores;
 
 namespace Acme.Shop.Api.Services;
@@ -452,7 +476,8 @@ public sealed class OrderService(OrderStore store) : IOrderService
 
     public async Task<OrderDto> PlaceAsync(IReadOnlyList<OrderLine> lines, string currency)
     {
-        var total = lines.Sum(line => line.Quantity * line.PriceCents);
+        // Two TotalCents() extensions are in scope, so the analyzer can only guess which one.
+        var total = lines.TotalCents();
         var order = new OrderDto(Guid.NewGuid().ToString("N"), "open", total);
         await store.SaveAsync(order);
         return order;
@@ -499,8 +524,39 @@ public sealed class OrderStore
     public Task SaveAsync(OrderDto order)
     {
         _orders[order.Id] = order;
+        OrderJournal.Append(order.Id, "placed");
         return Task.CompletedTask;
     }
+}
+`,
+);
+
+write(
+  'api/Stores/OrderJournal.cs',
+  `
+namespace Acme.Shop.Api.Stores;
+
+public static class OrderJournal
+{
+    private static readonly List<string> Entries = [];
+
+    public static void Append(string orderId, string action) =>
+        Entries.Add($"{DateTime.UtcNow:O} {orderId} {action}");
+}
+`,
+);
+
+write(
+  'api/Pricing/OrderPricing.cs',
+  `
+using Acme.Shop.Api.Services;
+
+namespace Acme.Shop.Api.Pricing;
+
+public static class OrderPricing
+{
+    public static long TotalCents(this IEnumerable<OrderLine> lines) =>
+        lines.Sum(line => line.Quantity * line.PriceCents);
 }
 `,
 );

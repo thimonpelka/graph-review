@@ -14,7 +14,10 @@ import {
   computeSymbolChanges,
   edgeId,
   encodeGraph,
+  encodeImpactIndex,
   SymbolTable,
+  type GraphBuildInput,
+  type WireImpactIndex,
 } from '@graph-review/core';
 import type { GitRepository } from '@graph-review/git';
 
@@ -24,6 +27,12 @@ export interface GraphJob {
   config: GraphReviewConfig;
   /** Categories of the changed files (header-aware, from the file list). */
   categories: Record<string, FileCategory>;
+}
+
+/** A built graph plus the repo-wide impact index of the same head revision. */
+export interface GraphBuild {
+  response: GraphResponse;
+  impact: WireImpactIndex;
 }
 
 export interface GraphRunOptions {
@@ -59,7 +68,7 @@ export class GraphBuilder {
     private readonly indexer: ProjectIndexer,
   ) {}
 
-  async build(job: GraphJob, { signal, onProgress }: GraphRunOptions): Promise<GraphResponse> {
+  async build(job: GraphJob, { signal, onProgress }: GraphRunOptions): Promise<GraphBuild> {
     const started = Date.now();
     const { changeSet, config, categories } = job;
     const classifier = new FileClassifier(config);
@@ -116,7 +125,7 @@ export class GraphBuilder {
         : resolved.edges;
 
     onProgress('building', 0, 1);
-    const graph = buildGraph({
+    const input: Omit<GraphBuildInput, 'options'> = {
       files: changeSet.files.map((diff) => ({ diff, category: categoryOf(diff.path) })),
       index: resolved.index,
       deleted,
@@ -127,6 +136,9 @@ export class GraphBuilder {
         layer: classifier.layerOf(path),
         entryPoint: classifier.isEntryPoint(path),
       }),
+    };
+    const graph = buildGraph({
+      ...input,
       options: {
         collapseThreshold: config.collapseThreshold,
         contextDepth: config.contextDepth,
@@ -134,8 +146,9 @@ export class GraphBuilder {
         previewLines: PREVIEW_LINES,
       },
     });
+    const impact = encodeImpactIndex({ ...input, previewLines: PREVIEW_LINES });
     const skipped = [...head.skipped, ...base.skipped];
-    return {
+    const response: GraphResponse = {
       changeSetId: changeSet.id,
       baseRev: changeSet.baseRev,
       headRev: changeSet.headRev,
@@ -154,6 +167,7 @@ export class GraphBuilder {
         ...(skipped.length > 20 ? [`skipped ${skipped.length - 20} more files`] : []),
       ],
     };
+    return { response, impact };
   }
 
   /**

@@ -26,6 +26,20 @@ export const bridgeSchema = z.looseObject({
   kind: z.string().min(1),
 });
 
+const positiveInt = z.number().int().min(1);
+
+/** Defaults of the impact view; the toolbar steppers override the depths per impact session. */
+export const impactSchema = z
+  .strictObject({
+    /** Callers depth: symbols that reach the focus through this many steps. */
+    upstream: positiveInt.default(1),
+    /** Callees depth. */
+    downstream: positiveInt.default(1),
+    /** Most file cards shown, nearest first. */
+    maxFiles: positiveInt.default(150),
+  })
+  .prefault({});
+
 export const configSchema = z.strictObject({
   /** Merge the built-in generated/test patterns with the configured ones. */
   useDefaultPatterns: z.boolean().default(true),
@@ -37,10 +51,12 @@ export const configSchema = z.strictObject({
   collapseThreshold: z.number().int().min(1).default(3),
   /** Most unchanged files on a call path between two changed files for it to be shown. */
   contextDepth: z.number().int().min(0).max(20).default(6),
+  impact: impactSchema,
 });
 
 export type GraphReviewConfig = z.infer<typeof configSchema>;
 export type LayerConfig = z.infer<typeof layerSchema>;
 export type BridgeConfig = z.infer<typeof bridgeSchema>;
+export type ImpactConfig = z.infer<typeof impactSchema>;
 
 export const DEFAULT_CONFIG: GraphReviewConfig = configSchema.parse({});

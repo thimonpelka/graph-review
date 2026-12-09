@@ -63,6 +63,11 @@ node scripts/create-demo-repo.mjs ../graph-review-demo
 graph-review --repo ../graph-review-demo --base main --head feature/place-order
 ```
 
+For the [impact view](#impact-view), select `api/UseCases/PlaceOrderUseCase.cs`, press `i` and
+raise both depths to 3 (`]` `]` `}` `}`): callers through the generated client up to the checkout
+hook, the use case test in the Tests group, callees through `IOrderService` down to the order
+journal; "Type uses" and "Guesses" each add files.
+
 ## Commands and options
 
 ```
@@ -129,7 +134,8 @@ chain; `←` / `→` (or `h` / `l`) follow callers / callees.
 With `layers` configured, each layer's columns are drawn as a tinted, labeled band and its cards
 get a stripe in the layer color (also when viewed and slim); the legend at the top left shows
 the colors in column order. The same color marks the file's dot in the file list and its layer
-chip in the diff header. "Layers" in the legend (or `L`) switches the coloring off and on; the
+chip in the diff header. In the impact view, whose columns are distances rather than layers,
+there are no bands; each card gets a halo in its layer color instead. "Layers" in the legend (or `L`) switches the coloring off and on; the
 choice is remembered, and it is on by default.
 
 The whole head revision is indexed (plus the base side of changed files), read straight from the
@@ -137,6 +143,44 @@ object database. Resolution is name based (tree-sitter, no compiler): imports an
 `paths`; C# usings, namespaces, receiver types of parameters / fields / locals, extension
 methods, base types, `class X : IFoo` and `AddScoped<IFoo, Foo>()`-style registrations;
 minimal-API `Map*` routes including statically known `Map*Group` prefixes.
+
+### Impact view
+
+"What does this change touch?" The impact view puts the selected file (or the selected symbol)
+in the middle, its callers to the left and its callees to the right, across the **whole
+repository**, not only the change set. "Impact" in the graph toolbar or `i` opens it for the
+selected file; `i` again or `Escape` returns to the review graph with its previous viewport. It
+replaces the graph in the same pane, so it works in the pop-out window too.
+
+- **Focus and seeds.** A changed file starts from its changed symbols (added, modified, deleted;
+  callers of deleted symbols come from the base revision; calls the change removed are not
+  shown as callees), a selected symbol from just that
+  symbol, an unchanged file from all its symbols. A changed file whose hunks hit no symbol uses
+  the whole file and says so in a note.
+- **Depth.** Callers and callees have separate depths (the steppers `↑ callers` / `↓ callees` in
+  the toolbar, `[` / `]` and `{` / `}`), starting at the configured `impact.upstream` /
+  `impact.downstream` (default 1) and not remembered across impact sessions. Depth counts symbol
+  steps: a file is reached through the symbols that actually call (or are called by) the seeds,
+  not through any symbol of an imported file. Each card shows its distance (`↑2`, `↓1`).
+- **Free hops.** Stepping from an interface member to its implementation (`implement`) and
+  passing through a generated file (e.g. the OpenAPI client between a frontend call and the
+  server endpoint) does not use up depth (at most 3 free hops in a row). Such pass-through cards
+  are drawn narrow and dimmed so the path stays visible.
+- **Edges followed.** Calls, constructions, bridges and implementations with `exact` or `likely`
+  confidence. Toolbar toggles add **Type uses** (references, inheritance) and **Guesses** (edges
+  resolved by name only); both are off by default and remembered. DI registrations are never
+  followed. Only the traversed edges are drawn.
+- **Tests.** Test files that reach the focus go into a separate "Tests" group (the legend counts
+  them) instead of the flow, and are not followed further. Focusing a test file shows its
+  callees like any other file.
+- **Cards.** The focus has an accent ring. Unchanged cards list only the symbols on the path;
+  click / `j` / `k` select cards and the diff panel shows the diff (changed files) or the source
+  (unchanged files); viewed and comments work as usual.
+- **Re-focus.** `Enter` or a double-click on a card or symbol makes it the new focus; `N` goes
+  back to the previous focus.
+- **Budget.** At most `impact.maxFiles` cards (default 150), nearest first. A banner says
+  "Showing 150 of ~N affected files"; cards whose neighbours were cut get a "+N more callers /
+  callees" row, and clicking it re-focuses on that card. Cards cut by the depth get the same row.
 
 ### Commit picker and "since my last review"
 
@@ -246,6 +290,11 @@ file that needs review.
 | `↓` / `↑`                     | overview   | Next / previous file (like `j` / `k`)                       |
 | `g`                           | overview   | Toggle call graph and file list                             |
 | `Enter`                       | overview   | Focus the diff of the selected file                         |
+| `i`                           | graph      | Impact view of the selected file or symbol / back           |
+| `Esc`                         | impact     | Back to the review graph                                    |
+| `Enter`                       | impact     | Re-focus on the selected card or symbol                     |
+| `[` / `]`                     | impact     | Callers depth − / +                                         |
+| `{` / `}`                     | impact     | Callees depth − / +                                         |
 | `↓` `j` / `↑` `k`             | picker     | Move the cursor                                             |
 | `Shift+↓` `J` / `Shift+↑` `K` | picker     | Extend the range                                            |
 | `Space`                       | picker     | Toggle the commit under the cursor (non-contiguous)         |
@@ -278,18 +327,20 @@ bridges:
   - { kind: swagger, client: 'apps/shop-web/generated/api/*.ts' }
 collapseThreshold: 3
 contextDepth: 6
+impact: { upstream: 1, downstream: 1, maxFiles: 150 }
 ```
 
-| Key                  | Default | Meaning                                                                                                                                                                                                                                                                                                   |
-| -------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useDefaultPatterns` | `true`  | Merge the built-in generated / test patterns (`generated/` dirs, `*.g.cs`, lock files, `<auto-generated>` headers, `*.test.*`, `*Tests.cs`, `test/` …). Directory names and dotted markers (`Generated/`, `Tests/`, `*.Designer.cs`, `*.Spec.ts`) match in any casing; your own globs are case-sensitive. |
-| `generated`          | `[]`    | Globs of generated files: greyed, outside the flow unless they connect flow files, bulk-markable, skipped by `n`.                                                                                                                                                                                         |
-| `tests`              | `[]`    | Globs of tests: grouped below the flow, linked to the file they test.                                                                                                                                                                                                                                     |
-| `entryPoints`        | `[]`    | Globs of files that start the flow (leftmost column) even when something calls them.                                                                                                                                                                                                                      |
-| `layers`             | `[]`    | `{ name, match, color? }` (`match`: glob or list) in column order; a file takes the first matching layer. Layers are colored from a fixed palette (light and dark theme) in this order; `color` (any CSS color, e.g. `'#4c8bf5'` or `teal`) overrides it.                                                 |
-| `bridges`            | `[]`    | Cross-language plugins: `{ kind: swagger, client: <glob or list> }` links openapi-typescript clients (`export interface paths`) to server endpoints.                                                                                                                                                      |
-| `collapseThreshold`  | `3`     | Chains of more unchanged intermediate files collapse into one card.                                                                                                                                                                                                                                       |
-| `contextDepth`       | `6`     | Most unchanged files on a call path between two changed files for it to be shown (0–20).                                                                                                                                                                                                                  |
+| Key                  | Default         | Meaning                                                                                                                                                                                                                                                                                                   |
+| -------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useDefaultPatterns` | `true`          | Merge the built-in generated / test patterns (`generated/` dirs, `*.g.cs`, lock files, `<auto-generated>` headers, `*.test.*`, `*Tests.cs`, `test/` …). Directory names and dotted markers (`Generated/`, `Tests/`, `*.Designer.cs`, `*.Spec.ts`) match in any casing; your own globs are case-sensitive. |
+| `generated`          | `[]`            | Globs of generated files: greyed, outside the flow unless they connect flow files, bulk-markable, skipped by `n`.                                                                                                                                                                                         |
+| `tests`              | `[]`            | Globs of tests: grouped below the flow, linked to the file they test.                                                                                                                                                                                                                                     |
+| `entryPoints`        | `[]`            | Globs of files that start the flow (leftmost column) even when something calls them.                                                                                                                                                                                                                      |
+| `layers`             | `[]`            | `{ name, match, color? }` (`match`: glob or list) in column order; a file takes the first matching layer. Layers are colored from a fixed palette (light and dark theme) in this order; `color` (any CSS color, e.g. `'#4c8bf5'` or `teal`) overrides it.                                                 |
+| `bridges`            | `[]`            | Cross-language plugins: `{ kind: swagger, client: <glob or list> }` links openapi-typescript clients (`export interface paths`) to server endpoints.                                                                                                                                                      |
+| `collapseThreshold`  | `3`             | Chains of more unchanged intermediate files collapse into one card.                                                                                                                                                                                                                                       |
+| `contextDepth`       | `6`             | Most unchanged files on a call path between two changed files for it to be shown (0–20).                                                                                                                                                                                                                  |
+| `impact`             | `1`, `1`, `150` | Impact view: `upstream` / `downstream` are the starting callers / callees depths, `maxFiles` the card budget (see [Impact view](#impact-view)). All integers ≥ 1.                                                                                                                                         |
 
 Globs are repo-relative with forward slashes; patterns without `/` match at any depth.
 

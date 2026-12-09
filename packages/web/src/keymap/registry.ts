@@ -22,6 +22,12 @@ export interface ActionDefinition {
   plannedFor?: string;
   /** Show in the bottom hint bar for matching contexts. */
   hint?: boolean;
+  /**
+   * A view whose keys these are (e.g. `impact`): bound only while the view is open, hinted only
+   * then, and allowed to reuse a key of the same precedence outside the view (`Enter`): the
+   * bound action wins (see {@link KeymapRegistry.resolve}).
+   */
+  mode?: string;
 }
 
 export type ActionHandler = () => void;
@@ -135,12 +141,18 @@ export class KeymapRegistry {
     return !MODAL_CONTEXTS.has(context);
   }
 
-  /** Context-specific bindings (own contexts or context keys) win over global ones. */
+  /**
+   * Context-specific bindings (own contexts or context keys) win over global ones. When several
+   * actions share a key, one with a bound handler wins (e.g. `Enter` re-focuses the impact view
+   * while it is open and opens the diff otherwise).
+   */
   resolve(key: string, context: KeyContext): ActionDefinition | undefined {
     const candidates = this.actions.filter(
       (a) => keysIn(a, context).includes(key) && this.isActive(a, context),
     );
-    return candidates.find((a) => a.contexts ?? a.contextKeys?.[context]) ?? candidates[0];
+    const pick = (list: readonly ActionDefinition[]) =>
+      list.find((a) => a.contexts ?? a.contextKeys?.[context]) ?? list[0];
+    return pick(candidates.filter((a) => this.isAvailable(a))) ?? pick(candidates);
   }
 
   /** Runs the action bound to `key`; returns true if the key was consumed. */
@@ -159,6 +171,7 @@ export class KeymapRegistry {
       const keys = keysIn(action, context);
       if (!action.hint || !this.isActive(action, context) || keys.length === 0) continue;
       const available = this.isAvailable(action);
+      if (action.mode && !available) continue;
       const last = hints.at(-1);
       if (action.hintGroup && last?.label === action.hintGroup && last.id.startsWith('group:')) {
         last.keys = [...last.keys, keys];

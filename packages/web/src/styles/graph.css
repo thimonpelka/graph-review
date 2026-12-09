@@ -136,29 +136,50 @@
  * (highlighting off) nothing here applies.
  */
 
-.graph-layers {
+/* Graph toolbar (top left): "Impact" and "Layers" toggles, the impact view's controls below. */
+.graph-toolbar {
   position: absolute;
   left: 10px;
   top: 10px;
   z-index: 5;
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  pointer-events: none;
+}
+
+.graph-tools,
+.impact-bar {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  max-width: calc(100% - 20px);
   padding: 4px 6px;
   font-size: 11px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
   border-radius: 6px;
+  pointer-events: auto;
 }
 
-.graph-layers__toggle {
+.graph-layers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.graph-tools__toggle,
+.impact-toggle,
+.impact-stepper button {
   padding: 0 8px;
   font-size: 11px;
 }
 
-.graph-layers__toggle[aria-pressed='true'] {
+.graph-tools__toggle[aria-pressed='true'],
+.impact-toggle[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -213,6 +234,13 @@
   border-radius: 8px 0 0 8px;
   background: var(--layer-color);
   pointer-events: none;
+}
+
+/* Impact view: no layer bands (its columns are distances), a halo in the layer color instead. */
+.card--haloed {
+  outline: 8px solid
+    color-mix(in srgb, var(--layer-color) calc(var(--layer-band-tint) * 2), transparent);
+  outline-offset: 0;
 }
 
 .card--layered .card__layer {
@@ -678,4 +706,122 @@
   margin-left: 10px;
   font-size: 11px;
   font-weight: 400;
+}
+
+/* Impact view (M7): toolbar, focus ring, distance badges, pass-through cards, stubs. */
+
+.impact-bar {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.impact-bar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.impact-bar__focus strong {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.impact-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.impact-stepper__label {
+  color: var(--fg-muted);
+  margin-right: 2px;
+}
+
+.impact-stepper button {
+  padding: 0 6px;
+  line-height: 16px;
+}
+
+.impact-stepper__value {
+  min-width: 16px;
+  text-align: center;
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.impact-bar__note {
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--fg-muted);
+}
+
+.impact-bar__note--warning {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--fg);
+}
+
+.impact-bar__note--error {
+  background: var(--error-bg);
+  border: 1px solid var(--error-border);
+  color: var(--fg);
+}
+
+.card--focus {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent),
+    0 1px 2px rgba(31, 35, 40, 0.08);
+}
+
+.card--focus.is-selected {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.card__distance {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--bg-inset);
+  color: var(--fg-muted);
+}
+
+.card__distance--up {
+  color: var(--edge-bridge);
+}
+
+.card__distance--down {
+  color: var(--accent);
+}
+
+.card--pass {
+  opacity: 0.6;
+  box-shadow: none;
+}
+
+.card--pass:hover,
+.card--pass.is-selected {
+  opacity: 0.95;
+}
+
+.card__stubs {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.card__stub {
+  font-size: 11px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.card__stub:hover {
+  text-decoration: underline;
 }
