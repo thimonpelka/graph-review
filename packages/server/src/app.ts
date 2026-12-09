@@ -18,6 +18,7 @@ import {
   deleteDraftQuerySchema,
   fileDiffQuerySchema,
   graphQuerySchema,
+  impactQuerySchema,
   markdownPreviewSchema,
   pullRequestCommentSchema,
   putDraftSchema,
@@ -117,6 +118,10 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     const query = graphQuerySchema.parse(request.query);
     return session.graph(query.changeSet);
   });
+
+  app.get('/api/impact', async (request): Promise<Response<'GET /api/impact'>> =>
+    session.impact(impactQuerySchema.parse(request.query)),
+  );
 
   app.get('/api/review', async (): Promise<Response<'GET /api/review'>> => session.review());
 

@@ -15,6 +15,7 @@ import type {
   FileListResponse,
   GraphProgress,
   GraphResponse,
+  ImpactResponse,
   LastReviewResponse,
   PublishedResponse,
   PullRequestCommentRequest,
@@ -34,7 +35,12 @@ import type {
   PutDraftRequest,
   PutPreferenceRequest,
 } from '@graph-review/core';
-import { reviewScopeKey, summarizeFileDiff } from '@graph-review/core';
+import {
+  decodeImpactIndex,
+  reviewScopeKey,
+  summarizeFileDiff,
+  type ImpactIndex,
+} from '@graph-review/core';
 import {
   FileClassifier,
   loadComparisonConfig,
@@ -57,7 +63,9 @@ import {
 import { DraftTable, PreferenceTable, ReviewStateTable, type Store } from '@graph-review/store';
 import { CommentsTracker } from './comments.js';
 import { BadRequestError, NotFoundError } from './errors.js';
+import type { GraphJob } from './graph.js';
 import type { GraphService } from './graph-service.js';
+import { impactResponse, type ImpactRequest } from './impact.js';
 import { resolvePullRequest, type ResolvedPullRequest } from './pull-request.js';
 import { ReviewTracker } from './review.js';
 import { commitsSinceReview } from './since-review.js';
@@ -129,6 +137,8 @@ export class ReviewSession {
   private comparison!: Comparison;
   private fileList: Promise<FileListResponse> | null = null;
   private graphs = new Map<string, Promise<GraphResponse>>();
+  /** Decoded impact indexes by change set, loaded on the first impact request. */
+  private impactIndexes = new Map<string, Promise<ImpactIndex>>();
   private graphAbort = new AbortController();
   private readonly listeners = new Set<Listener>();
   private readonly progressListeners = new Set<ProgressListener>();
@@ -417,31 +427,63 @@ export class ReviewSession {
     return graph;
   }
 
+  /**
+   * The impact view of one file or symbol. Waits for the change set's graph first, so it
+   * answers (and fails) like `graph` while the graph is building; the index stored with the
+   * graph is then loaded once per change set and kept.
+   */
+  async impact(request: ImpactRequest): Promise<ImpactResponse> {
+    const changeSet = this.changeSet(request.changeSet);
+    const defaults = this.scope.config.config.impact;
+    await this.graph(changeSet.id);
+    let index = this.impactIndexes.get(changeSet.id);
+    if (!index) {
+      const indexes = this.impactIndexes;
+      const loading = this.loadImpactIndex(changeSet, this.graphAbort.signal);
+      indexes.set(changeSet.id, loading);
+      // A failed load is retried by the next request.
+      loading.catch(() => {
+        if (indexes.get(changeSet.id) === loading) indexes.delete(changeSet.id);
+      });
+      index = loading;
+    }
+    return impactResponse(await index, request, defaults);
+  }
+
   /** Stops background work (the session is shutting down). */
   close(): void {
     this.graphAbort.abort();
     this.scope.comments?.dispose();
   }
 
-  private async computeGraph(changeSet: ChangeSet, signal: AbortSignal): Promise<GraphResponse> {
+  private async graphJob(changeSet: ChangeSet): Promise<GraphJob> {
+    const config = this.scope.config.config;
     const list = await this.files();
     const categories = Object.fromEntries(
       list.changeSets
         .find((cs) => cs.id === changeSet.id)
         ?.files.map((f) => [f.path, f.category]) ?? [],
     );
-    return this.options.graphs.build(
-      { changeSet, config: this.scope.config.config, categories },
-      {
-        signal,
-        onProgress: (phase, done, total) => {
-          if (signal.aborted) return;
-          for (const listener of this.progressListeners) {
-            listener({ changeSetId: changeSet.id, phase, done, total });
-          }
-        },
+    return { changeSet, config, categories };
+  }
+
+  private async loadImpactIndex(changeSet: ChangeSet, signal: AbortSignal): Promise<ImpactIndex> {
+    const job = await this.graphJob(changeSet);
+    // Built together with the graph, so this is a cache read unless the cache lost it.
+    const wire = await this.options.graphs.impactIndex(job, { signal, onProgress: () => {} });
+    return decodeImpactIndex(wire);
+  }
+
+  private async computeGraph(changeSet: ChangeSet, signal: AbortSignal): Promise<GraphResponse> {
+    return this.options.graphs.build(await this.graphJob(changeSet), {
+      signal,
+      onProgress: (phase, done, total) => {
+        if (signal.aborted) return;
+        for (const listener of this.progressListeners) {
+          listener({ changeSetId: changeSet.id, phase, done, total });
+        }
       },
-    );
+    });
   }
 
   async fileDiff(changeSetId: string, path: string): Promise<FileDiffResponse> {
@@ -607,6 +649,7 @@ export class ReviewSession {
     this.graphAbort.abort();
     this.graphAbort = new AbortController();
     this.graphs = new Map();
+    this.impactIndexes = new Map();
     // Indexing can take seconds on a cold cache, so start before the UI asks.
     for (const changeSet of comparison.changeSets) {
       this.graph(changeSet.id).catch(() => undefined);
